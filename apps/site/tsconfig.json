@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "types": ["vite/client"],
+    "paths": {
+      "@/*": ["../terrain/src/*"],
+      "~/*": ["./src/*"],
+      "proj4": ["./node_modules/@types/proj4"]
+    }
+  },
+  "include": ["src", "../terrain/src/domain", "../terrain/src/data/seed.ts"]
+}
