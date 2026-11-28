@@ -1,0 +1,25 @@
+# Blueprint Render : héberge l'API du siège (apps/api) avec sa base SQLite sur un disque persistant.
+# Le disque exige une offre payante (Starter). Sans disque, la base serait effacée à chaque redéploiement.
+services:
+  - type: web
+    name: heritech-api
+    runtime: node
+    plan: starter
+    rootDir: apps/api
+    buildCommand: echo "aucune dépendance à installer"
+    startCommand: node --disable-warning=ExperimentalWarning src/server.mjs
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 24
+      - key: DB_FILE
+        value: /var/data/heritech.db
+      # Mot de passe initial des comptes de démonstration : généré par Render, à lire dans
+      # Environment > SEED_PASSWORD. Il n'est utilisé qu'à la toute première création de la base.
+      - key: SEED_PASSWORD
+        generateValue: true
+    disk:
+      name: heritech-data
+      mountPath: /var/data
+      sizeGB: 1

@@ -248,6 +248,17 @@ heritech/
 
 `npm run api:test` lance 29 vérifications de bout en bout (idempotence, rôles, versions, signalements) sur une base en mémoire.
 
+### Héberger l'API sur Render
+
+1. Sur [render.com](https://render.com) : **New, Blueprint**, choisir le dépôt `Strong-Ari/heritech` (branche qui contient `render.yaml`).
+2. Render crée le service `heritech-api` avec un disque persistant de 1 Go monté sur `/var/data` (la base SQLite y vit). Le disque demande l'offre **Starter**.
+3. Le mot de passe initial des comptes est généré : le lire dans **Environment, SEED_PASSWORD**. Il sert à la première création de la base, puis chaque compte garde son mot de passe.
+4. L'URL donnée par Render (par exemple `https://heritech-api.onrender.com`) devient :
+   - **tablette** : Plus, Compte du siège, adresse `https://heritech-api.onrender.com/api/v1` (ou `EXPO_PUBLIC_API_URL` avant `npm run terrain`) ;
+   - **siège** et **site** : variable `VITE_API_URL=https://heritech-api.onrender.com/api/v1` au build (Vercel, Netlify ou autre hébergeur statique).
+
+Vérification : `https://<url>/api/v1/health` doit répondre `{"ok":true}`.
+
 ### Ce qui marche sans réseau
 
 | | Sans réseau | Avec réseau |
