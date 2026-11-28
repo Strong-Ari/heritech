@@ -2,7 +2,7 @@
 import { openDb } from '../src/db.mjs';
 import { createApp } from '../src/server.mjs';
 
-const server = createApp(openDb(':memory:'));
+const server = createApp(await openDb({ memory: true }));
 await new Promise((r) => server.listen(0, r));
 const base = `http://localhost:${server.address().port}/api/v1`;
 

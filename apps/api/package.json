@@ -1,12 +1,18 @@
 {
   "name": "heritech-api",
   "private": true,
-  "version": "1.0.0",
+  "version": "2.0.0",
   "type": "module",
-  "description": "API du siège HeriTech : http + SQLite (node:sqlite), sans dépendance. Node 22.5 ou plus récent.",
-  "engines": { "node": ">=22.5" },
+  "description": "API du siège HeriTech : http + PostgreSQL (Supabase). Node 22 ou plus récent.",
+  "engines": { "node": ">=22" },
   "scripts": {
-    "start": "node --disable-warning=ExperimentalWarning src/server.mjs",
-    "test": "node --disable-warning=ExperimentalWarning test/api.test.mjs"
+    "start": "node src/server.mjs",
+    "test": "node test/api.test.mjs"
+  },
+  "dependencies": {
+    "pg": "^8.13.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.2.17"
   }
 }

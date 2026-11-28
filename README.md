@@ -62,7 +62,7 @@ flowchart LR
 | :-: | --- | --- | --- | --- |
 | 📱 | **Appli tablette** HeriTech Terrain | Géologues sur le terrain | Expo SDK 58, React Native | [`apps/terrain`](apps/terrain) |
 | 🖥️ | **Plateforme du siège** | Superviseur, direction, communication | React 19, Vite, Leaflet | [`apps/siege`](apps/siege) |
-| 🗄️ | **API du siège** | Tablettes, plateforme, site public | Node 22.5+, SQLite (`node:sqlite`), zéro dépendance | [`apps/api`](apps/api) |
+| 🗄️ | **API du siège** | Tablettes, plateforme, site public | Node 22+, PostgreSQL (Supabase) | [`apps/api`](apps/api) |
 | 🌍 | **Site public** et **visite 3D** | Partenaires, grand public, villages | React 19, Vite, MapLibre GL | [`apps/site`](apps/site) |
 
 > [!NOTE]
@@ -205,7 +205,7 @@ heritech/
 │   │       └── theme/           Couleurs, polices, mise en page téléphone et tablette
 │   ├── siege/                   Plateforme du siège (React, Vite, Leaflet)
 │   │   └── src/pages/           Tableau de bord, Validation, Carte, Fiches, Villages, Contenus
-│   ├── api/                     API du siège (Node, SQLite) : sync, validation, villages, signalements
+│   ├── api/                     API du siège (Node, Supabase) : sync, validation, villages, signalements
 │   └── site/                    Site public (React, Vite, MapLibre GL)
 │       └── src/pages/           Accueil, Visite 3D, Communautés
 ├── docs/images/                 Captures de ce README
@@ -246,13 +246,15 @@ heritech/
 | `GET/PUT /campaigns`, `/posts`, `GET /villages`, `/activity`, `/reports` | siège | Villages, campagnes, publications, signalements |
 | `POST /public/reports` | public | Signalement du site, numéro de suivi `SIG-xxxx`, limité à 10 par heure et par connexion |
 
-`npm run api:test` lance 29 vérifications de bout en bout (idempotence, rôles, versions, signalements) sur une base en mémoire.
+`npm run api:test` lance 30 vérifications de bout en bout (idempotence, rôles, versions, signalements) sur une base PostgreSQL en mémoire.
 
 ### Héberger l'API sur Render
 
-1. Sur [render.com](https://render.com) : **New, Blueprint**, choisir le dépôt `Strong-Ari/heritech` (branche qui contient `render.yaml`).
-2. Render crée le service `heritech-api` avec un disque persistant de 1 Go monté sur `/var/data` (la base SQLite y vit). Le disque demande l'offre **Starter**.
-3. Le mot de passe initial des comptes est généré : le lire dans **Environment, SEED_PASSWORD**. Il sert à la première création de la base, puis chaque compte garde son mot de passe.
+La base est **PostgreSQL chez Supabase** : elle survit aux redémarrages de Render, l'offre gratuite suffit.
+
+1. Supabase : créer le projet, puis appliquer [`apps/api/schema.sql`](apps/api/schema.sql) (ou laisser l'API le faire au premier démarrage avec le rôle `postgres`). Copier l'adresse **Connect, Session pooler**.
+2. Sur [render.com](https://render.com) : **New, Blueprint**, choisir le dépôt `Strong-Ari/heritech`.
+3. Renseigner `DATABASE_URL` (l'adresse Supabase). Les comptes de démonstration sont créés au premier démarrage avec `SEED_PASSWORD` (par défaut `heritech2026`).
 4. L'URL donnée par Render (par exemple `https://heritech-api.onrender.com`) devient :
    - **tablette** : Plus, Compte du siège, adresse `https://heritech-api.onrender.com/api/v1` (ou `EXPO_PUBLIC_API_URL` avant `npm run terrain`) ;
    - **siège** et **site** : variable `VITE_API_URL=https://heritech-api.onrender.com/api/v1` au build (Vercel, Netlify ou autre hébergeur statique).
@@ -292,7 +294,7 @@ Polices : **Krona One** pour les titres et **Kumbh Sans** pour le texte, comme s
 - [x] Appli tablette hors ligne, fiches sol et affleurement, deux GPS, contrôles, exports
 - [x] Plateforme du siège : validation, carte, exports, villages, contenus
 - [x] Site public et visite 3D sur l’imagerie et le relief réels
-- [x] API du siège et base de données SQLite (`/api/v1/sync/push` et `/pull`), comptes et rôles
+- [x] API du siège et base de données Supabase (`/api/v1/sync/push` et `/pull`), comptes et rôles
 - [ ] Envoi des photos au serveur (elles restent sur la tablette pour l'instant)
 - [ ] Envoi réel des SMS et appels vocaux par un opérateur ivoirien
 - [ ] Vues au sol à 360° dans la visite
