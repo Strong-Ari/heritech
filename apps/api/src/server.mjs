@@ -8,6 +8,7 @@
 //   GET  /api/v1/villages | contacts | campaigns | posts | activity | reports   (siège)
 //   PUT  /api/v1/contacts/:id | campaigns/:id | posts/:id          (siège)
 //   DELETE /api/v1/contacts/:id                                    (siège)
+//   GET  /api/v1/whatsapp/status | POST /api/v1/whatsapp/send      (siège) envoi WhatsApp Business
 //   POST /api/v1/public/reports        (public) signalement du site
 import { createServer } from 'node:http';
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
@@ -28,7 +29,7 @@ const fail = (status, message) => {
   throw new HttpError(status, message);
 };
 
-export function createApp(db) {
+export function createApp(db, { fetchFn = fetch, env = process.env } = {}) {
   const rows = async (sql, params = [], c = db) => (await c.query(sql, params)).rows;
   const one = async (sql, params = [], c = db) => (await rows(sql, params, c))[0];
   const now = () => new Date().toISOString();
@@ -198,6 +199,39 @@ export function createApp(db) {
     return { ok: true };
   }
 
+  // ───── WhatsApp Business (API Cloud de Meta) ─────
+  // Actif seulement si WHATSAPP_TOKEN et WHATSAPP_PHONE_ID sont définis ; sinon l'interface propose les liens wa.me.
+  const waEnabled = () => Boolean(env.WHATSAPP_TOKEN && env.WHATSAPP_PHONE_ID);
+  async function waSend(user, body) {
+    allow(user, STAFF);
+    if (!waEnabled()) fail(503, 'Envoi WhatsApp automatique non activé sur le serveur');
+    const list = Array.isArray(body.messages) ? body.messages : [];
+    if (!list.length || list.length > 100) fail(400, 'Entre 1 et 100 messages par envoi');
+    const results = [];
+    for (const m of list) {
+      const to = cleanPhone(m?.to);
+      const text = String(m?.text ?? '').trim();
+      if (!to || text.length < 2 || text.length > 4000) {
+        results.push({ to: m?.to ?? null, ok: false, error: 'Numéro ou texte invalide' });
+        continue;
+      }
+      try {
+        const r = await fetchFn(`https://graph.facebook.com/v21.0/${env.WHATSAPP_PHONE_ID}/messages`, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${env.WHATSAPP_TOKEN}`, 'content-type': 'application/json' },
+          body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'text', text: { body: text, preview_url: false } }),
+        });
+        const j = await r.json().catch(() => ({}));
+        results.push(r.ok ? { to, ok: true } : { to, ok: false, error: j?.error?.message ?? `Erreur ${r.status}` });
+      } catch {
+        results.push({ to, ok: false, error: 'WhatsApp injoignable' });
+      }
+    }
+    const n = results.filter((x) => x.ok).length;
+    if (n) await log(user.name, `${n} message${n > 1 ? 's' : ''} WhatsApp envoyé${n > 1 ? 's' : ''}`);
+    return { results };
+  }
+
   // ───── signalements publics ─────
   const hits = new Map();
   async function publicReport(ip, body) {
@@ -267,6 +301,8 @@ export function createApp(db) {
       if (m('POST', /^\/api\/v1\/points\/validate$/)) return send(200, await validate(user, body));
       if ((r = m('POST', /^\/api\/v1\/points\/([^/]+)\/fix$/))) return send(200, await requestFix(user, decodeURIComponent(r[1]), body));
       if (m('GET', /^\/api\/v1\/villages$/)) return send(200, await docs('select data from public.villages'));
+      if (m('GET', /^\/api\/v1\/whatsapp\/status$/)) return send(200, { enabled: waEnabled() });
+      if (m('POST', /^\/api\/v1\/whatsapp\/send$/)) return send(200, await waSend(user, body));
       if (m('GET', /^\/api\/v1\/contacts$/)) return send(200, await docs("select data from public.contacts order by data->>'locality', data->>'name'"));
       if ((r = m('PUT', /^\/api\/v1\/contacts\/([^/]+)$/))) return send(200, await saveDoc(user, 'contacts', decodeURIComponent(r[1]), body, STAFF));
       if ((r = m('DELETE', /^\/api\/v1\/contacts\/([^/]+)$/))) return send(200, await removeDoc(user, 'contacts', decodeURIComponent(r[1])));

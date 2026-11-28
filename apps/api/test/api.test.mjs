@@ -81,6 +81,18 @@ ok((await call('GET', '/reference', null, koffi)).body.missions.length === 2, 'r
 r = await call('POST', '/public/reports', { village: 'Kouassikro', message: 'Une fosse non rebouchée près de mon champ' });
 ok(r.status === 201 && /^SIG-\d{4}$/.test(r.body.trackingNo), 'signalement public : ' + r.body.trackingNo);
 ok((await call('POST', '/public/reports', { village: 'K', message: 'court' })).status === 400, 'signalement invalide refusé');
+ok((await call('GET', '/whatsapp/status', null, bamba)).body.enabled === false, 'WhatsApp automatique désactivé sans clés');
+ok((await call('POST', '/whatsapp/send', { messages: [{ to: '0700000001', text: 'Bonjour' }] }, bamba)).status === 503, 'envoi refusé proprement sans clés');
+{
+  const sent = [];
+  const mock = createApp(await openDb({ memory: true }), { env: { WHATSAPP_TOKEN: 't', WHATSAPP_PHONE_ID: '123' }, fetchFn: async (url, o) => { sent.push({ url, body: JSON.parse(o.body) }); return { ok: true, status: 200, json: async () => ({}) }; } });
+  await new Promise((r) => mock.listen(0, r));
+  const b2 = `http://localhost:${mock.address().port}/api/v1`;
+  const tk = (await (await fetch(b2 + '/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'bamba', password: 'heritech2026' }) })).json()).token;
+  const rs = await (await fetch(b2 + '/whatsapp/send', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tk }, body: JSON.stringify({ messages: [{ to: '07 00 00 00 01', text: 'Bonjour Yao' }, { to: '1', text: 'x' }] }) })).json();
+  ok(rs.results[0].ok && sent.length === 1 && sent[0].body.to === '2250700000001' && sent[0].url.includes('/123/messages') && !rs.results[1].ok, 'envoi WhatsApp via l’API Cloud (simulée) : numéro normalisé, invalide refusé');
+  mock.close();
+}
 ok((await call('GET', '/reports', null, kouame)).body.length === 1, 'superviseur lit les signalements');
 ok((await call('GET', '/reports')).status === 401, 'signalements non publics');
 ok((await call('GET', '/activity', null, kouame)).body.length >= 4, 'journal d’activité alimenté');
