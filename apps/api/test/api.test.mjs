@@ -63,9 +63,17 @@ ok((await call('GET', '/points', null, koffi)).status === 403, 'géologue ne lit
 ok((await call('GET', '/points')).status === 401, 'sans connexion : 401');
 ok((await call('POST', '/sync/push', { points: [pt('z')] }, bamba)).status === 403, 'communication ne peut pas envoyer de fiches');
 
-const camp = { id: 'c-1', title: 'Passage', message: 'Bonjour', channels: ['sms'], villageIds: ['v-01'], date: '2026-12-01', sentAt: '2026-11-28T10:00:00Z', status: 'envoyee', acks: {} };
-ok((await call('PUT', '/campaigns/c-1', camp, kouame)).status === 200 && (await call('GET', '/campaigns', null, kouame)).body.length === 1, 'campagne enregistrée');
-ok((await call('PUT', '/campaigns/c-1', camp, bamba)).status === 403, 'communication ne peut pas envoyer aux villages');
+const camp = { id: 'c-1', title: 'Passage', message: 'Bonjour', date: '2026-12-01', status: 'envoyee', recipients: [{ contactId: 'k-1', name: 'M. Yao', locality: 'Kouassikro', whatsapp: '2250700000001', sentAt: '2026-11-28T10:00:00Z' }] };
+ok((await call('PUT', '/campaigns/c-1', camp, bamba)).status === 200 && (await call('GET', '/campaigns', null, kouame)).body.length === 1, 'la communication enregistre un envoi WhatsApp');
+ok((await call('PUT', '/campaigns/c-1', camp, koffi)).status === 403, 'géologue ne peut pas écrire aux relais');
+const ct = { id: 'k-1', locality: 'Kouassikro', title: 'Président des jeunes', name: 'M. Yao B.', whatsapp: '07 00 00 00 01' };
+r = await call('PUT', '/contacts/k-1', ct, bamba);
+ok(r.status === 200 && r.body.whatsapp === '2250700000001', 'relais enregistré, numéro mis au format international');
+ok((await call('PUT', '/contacts/k-2', { ...ct, id: 'k-2', whatsapp: '12' }, bamba)).status === 400, 'numéro invalide refusé');
+ok((await call('PUT', '/contacts/k-3', { ...ct, id: 'k-3', name: '' }, bamba)).status === 400, 'nom obligatoire');
+ok((await call('GET', '/contacts', null, kouame)).body.length === 1, 'liste des relais');
+ok((await call('GET', '/contacts', null, koffi)).status === 403, 'géologue ne lit pas les relais');
+ok((await call('DELETE', '/contacts/k-1', null, bamba)).status === 200 && (await call('GET', '/contacts', null, kouame)).body.length === 0, 'relais supprimé');
 ok((await call('PUT', '/posts/p-1', { id: 'p-1', network: 'linkedin', headline: 'x' }, bamba)).status === 200, 'communication enregistre une publication');
 ok((await call('GET', '/villages', null, kouame)).body.length === 5, '5 villages');
 ok((await call('GET', '/reference', null, koffi)).body.missions.length === 2, 'référentiel site et missions');

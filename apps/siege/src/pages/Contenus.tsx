@@ -34,14 +34,14 @@ export default function Contenus() {
   const mission = MISSIONS[0];
   const done = mission.planned.filter((n) => soil.some((p) => Math.hypot(n[0] - p.position.easting, n[1] - p.position.northing) < 20)).length;
   const pct = Math.round((done / mission.planned.length) * 100);
-  const villagesInformed = new Set(campaigns.filter((c) => c.status === 'envoyee').flatMap((c) => c.villageIds)).size;
+  const villagesInformed = new Set(campaigns.flatMap((c) => c.recipients.filter((r) => r.sentAt).map((r) => r.locality))).size;
 
   // What the data says this week, turned into post ideas
   const facts = useMemo(
     () => [
       { id: 'avancement', headline: 'Campagne de géochimie à Anta Mining', figure: `${pct} %`, sub: 'de la grille de prélèvement réalisée', caption: `La campagne de géochimie du permis d’${SITE.name} avance : ${pct} % de la grille est réalisée. Chaque échantillon est géolocalisé sur tablette et vérifié au siège le jour même.` },
       { id: 'echantillons', headline: 'Une semaine de terrain', figure: `${soil.length}`, sub: 'échantillons de sol prélevés et tracés', caption: `${soil.length} échantillons de sol prélevés cette semaine par nos quatre équipes de géologues à ${SITE.name}. Du terrain au laboratoire, chaque sac garde sa référence et sa position.` },
-      { id: 'villages', headline: 'Informer avant de prospecter', figure: `${villagesInformed}`, sub: 'villages prévenus avant le passage des équipes', caption: `Avant chaque passage d’équipe, les villages voisins du permis sont prévenus par SMS et par message vocal dans leur langue. Cette semaine, ${villagesInformed} villages ont été informés.` },
+      { id: 'villages', headline: 'Informer avant de prospecter', figure: `${villagesInformed}`, sub: 'localités prévenues avant le passage des équipes', caption: `Avant chaque passage d’équipe, les responsables des localités voisines du permis sont prévenus par WhatsApp. Cette semaine, ${villagesInformed} localités ont été informées.` },
       { id: 'zero-papier', headline: 'Le terrain passe au numérique', figure: '0', sub: 'fiche papier ressaisie au bureau', caption: 'Nos géologues remplissent désormais leurs fiches sur tablette, même sans réseau. Les données arrivent au siège sans ressaisie, avec moins d’erreurs.' },
     ],
     [pct, soil.length, villagesInformed],

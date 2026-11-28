@@ -5,8 +5,9 @@
 //   GET  /api/v1/points                (siège) toutes les fiches
 //   POST /api/v1/points/validate       (superviseur) { ids }
 //   POST /api/v1/points/:id/fix        (superviseur) { comment }
-//   GET  /api/v1/villages | campaigns | posts | activity | reports   (siège)
-//   PUT  /api/v1/campaigns/:id | posts/:id                         (siège)
+//   GET  /api/v1/villages | contacts | campaigns | posts | activity | reports   (siège)
+//   PUT  /api/v1/contacts/:id | campaigns/:id | posts/:id          (siège)
+//   DELETE /api/v1/contacts/:id                                    (siège)
 //   POST /api/v1/public/reports        (public) signalement du site
 import { createServer } from 'node:http';
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
@@ -163,14 +164,38 @@ export function createApp(db) {
 
   // ───── collections du siège (villages, campagnes, publications) ─────
   const docs = async (sql) => (await rows(sql)).map((r) => r.data);
-  const TABLES = ['campaigns', 'posts'];
+  const TABLES = ['campaigns', 'posts', 'contacts'];
+  /** Numéro au format international sans « + » (ex. 2250700000000), ou null s'il est invalide. */
+  const cleanPhone = (v) => {
+    let d = String(v ?? '').replace(/\D/g, '');
+    if (d.startsWith('00')) d = d.slice(2);
+    else if (d.length === 10 && d.startsWith('0')) d = '225' + d; // Côte d'Ivoire : 07 00 00 00 00
+    return d.length >= 8 && d.length <= 15 ? d : null;
+  };
   async function saveDoc(user, table, id, body, roles) {
     allow(user, roles);
     if (!TABLES.includes(table)) fail(404, 'Introuvable');
     if (!body || body.id !== id) fail(400, 'Identifiant incohérent');
+    if (table === 'contacts') {
+      const phone = cleanPhone(body.whatsapp);
+      if (!phone) fail(400, 'Numéro WhatsApp invalide');
+      for (const k of ['locality', 'title', 'name']) if (String(body[k] ?? '').trim().length < 2) fail(400, 'Renseignez la localité, la fonction et le nom');
+      body = { id, locality: String(body.locality).trim().slice(0, 80), title: String(body.title).trim().slice(0, 120), name: String(body.name).trim().slice(0, 120), whatsapp: phone, createdAt: body.createdAt ?? now() };
+    }
+    const before = table === 'campaigns' ? await one("select data->>'status' as s from public.campaigns where id = $1", [id]) : null;
     await db.query(`insert into public.${table} (id, data, updated_at) values ($1, $2::jsonb, $3) on conflict (id) do update set data = excluded.data, updated_at = excluded.updated_at`, [id, JSON.stringify(body), now()]);
-    if (table === 'campaigns' && body.status === 'envoyee') await log(user.name, `Message envoyé à ${body.villageIds?.length ?? 0} village${(body.villageIds?.length ?? 0) > 1 ? 's' : ''}`);
+    if (table === 'campaigns' && body.status === 'envoyee' && before?.s !== 'envoyee') {
+      const n = body.recipients?.length ?? 0;
+      await log(user.name, `Message WhatsApp préparé pour ${n} relais`);
+    }
     return body;
+  }
+  async function removeDoc(user, table, id) {
+    allow(user, STAFF);
+    if (table !== 'contacts') fail(404, 'Introuvable');
+    const r = await db.query(`delete from public.${table} where id = $1`, [id]);
+    if (!r.count) fail(404, 'Introuvable');
+    return { ok: true };
   }
 
   // ───── signalements publics ─────
@@ -199,7 +224,7 @@ export function createApp(db) {
   async function handle(req, res) {
     const url = new URL(req.url, 'http://x');
     const path = url.pathname.replace(/\/+$/, '');
-    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST, PUT, OPTIONS' };
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'authorization, content-type', 'access-control-allow-methods': 'GET, POST, PUT, DELETE, OPTIONS' };
     const send = (status, body) => {
       res.writeHead(status, { ...cors, 'content-type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify(body));
@@ -242,11 +267,14 @@ export function createApp(db) {
       if (m('POST', /^\/api\/v1\/points\/validate$/)) return send(200, await validate(user, body));
       if ((r = m('POST', /^\/api\/v1\/points\/([^/]+)\/fix$/))) return send(200, await requestFix(user, decodeURIComponent(r[1]), body));
       if (m('GET', /^\/api\/v1\/villages$/)) return send(200, await docs('select data from public.villages'));
+      if (m('GET', /^\/api\/v1\/contacts$/)) return send(200, await docs("select data from public.contacts order by data->>'locality', data->>'name'"));
+      if ((r = m('PUT', /^\/api\/v1\/contacts\/([^/]+)$/))) return send(200, await saveDoc(user, 'contacts', decodeURIComponent(r[1]), body, STAFF));
+      if ((r = m('DELETE', /^\/api\/v1\/contacts\/([^/]+)$/))) return send(200, await removeDoc(user, 'contacts', decodeURIComponent(r[1])));
       if (m('GET', /^\/api\/v1\/campaigns$/)) return send(200, await docs('select data from public.campaigns order by updated_at desc'));
       if (m('GET', /^\/api\/v1\/posts$/)) return send(200, await docs('select data from public.posts order by updated_at desc'));
       if (m('GET', /^\/api\/v1\/activity$/)) return send(200, await rows('select id, at, who, what from public.activity order by at desc limit 60'));
       if (m('GET', /^\/api\/v1\/reports$/)) return send(200, await rows('select id, tracking_no as "trackingNo", village, reporter_name as name, reporter_phone as phone, message, status, created_at as "createdAt" from public.reports order by id desc'));
-      if ((r = m('PUT', /^\/api\/v1\/campaigns\/([^/]+)$/))) return send(200, await saveDoc(user, 'campaigns', decodeURIComponent(r[1]), body, VALIDATORS));
+      if ((r = m('PUT', /^\/api\/v1\/campaigns\/([^/]+)$/))) return send(200, await saveDoc(user, 'campaigns', decodeURIComponent(r[1]), body, STAFF));
       if ((r = m('PUT', /^\/api\/v1\/posts\/([^/]+)$/))) return send(200, await saveDoc(user, 'posts', decodeURIComponent(r[1]), body, STAFF));
       fail(404, 'Introuvable');
     } catch (e) {

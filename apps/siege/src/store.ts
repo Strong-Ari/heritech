@@ -25,18 +25,33 @@ export interface Village {
   distanceKm: number;
 }
 
-export type Channel = 'sms' | 'vocal' | 'reunion';
+/** Une personne à prévenir dans une localité : chef, président d'association… Message par WhatsApp. */
+export interface Contact {
+  id: string;
+  locality: string;
+  title: string; // fonction, ex. « Président de l'association des jeunes »
+  name: string;
+  whatsapp: string; // format international sans « + », ex. 2250700000001
+  createdAt: string;
+}
+
+export interface Recipient {
+  contactId: string;
+  name: string;
+  title: string;
+  locality: string;
+  whatsapp: string;
+  sentAt: string | null; // quand l'envoi WhatsApp a été lancé
+}
 
 export interface Campaign {
   id: string;
   title: string;
-  message: string;
-  channels: Channel[];
-  villageIds: string[];
-  date: string; // planned field date
-  sentAt: string | null;
-  status: 'brouillon' | 'planifiee' | 'envoyee';
-  acks: Record<string, 'recu' | 'confirme' | 'question'>;
+  message: string; // modèle avec {nom}, {localite}, {date}
+  date: string; // date du passage
+  status: 'brouillon' | 'envoyee';
+  recipients: Recipient[];
+  createdAt: string;
 }
 
 export type Network = 'linkedin' | 'facebook' | 'instagram';
@@ -77,7 +92,7 @@ export const PEOPLE = { supervisor: 'Dr S. Kouamé', media: 'A. Bamba' };
 
 interface State {
   points: GeoPoint[];
-  villages: Village[];
+  contacts: Contact[];
   error: string | null;
   load: () => Promise<void>;
   campaigns: Campaign[];
@@ -86,26 +101,36 @@ interface State {
   validate: (ids: string[]) => void;
   requestFix: (id: string, comment: string) => void;
   saveCampaign: (c: Campaign) => void;
+  saveContact: (c: Contact) => void;
+  deleteContact: (id: string) => void;
   savePost: (p: Post) => void;
   reset: () => void;
 }
 
 const KEY = 'heritech-siege-v1';
-const EMPTY = { points: [] as GeoPoint[], campaigns: [] as Campaign[], posts: [] as Post[], activity: [] as Activity[] };
+const EMPTY = { points: [] as GeoPoint[], contacts: [] as Contact[], campaigns: [] as Campaign[], posts: [] as Post[], activity: [] as Activity[] };
 const now = () => new Date().toISOString();
 const uid = () => Math.random().toString(36).slice(2, 10);
+
+const initialContacts: Contact[] = [
+  { id: 'k-1', locality: 'Kouassikro', title: 'Chef de village', name: 'Nanan Kouassi A.', whatsapp: '2250700000001', createdAt: '2026-11-10T09:00:00.000Z' },
+  { id: 'k-2', locality: 'Kouassikro', title: 'Président de l’association des jeunes', name: 'M. Yao B.', whatsapp: '2250500000002', createdAt: '2026-11-10T09:05:00.000Z' },
+  { id: 'k-3', locality: 'Abronamoué', title: 'Présidente de l’association des femmes', name: 'Mme Adjoua T.', whatsapp: '2250700000003', createdAt: '2026-11-11T10:00:00.000Z' },
+  { id: 'k-4', locality: 'N’Guessankro', title: 'Chef de village', name: 'Nanan N’Guessan K.', whatsapp: '2250700000004', createdAt: '2026-11-12T08:30:00.000Z' },
+];
 
 const initialCampaigns: Campaign[] = [
   {
     id: 'c-1',
-    title: 'Passage de l’équipe de géochimie',
-    message: 'Bonjour. L’équipe de LEA prélève des échantillons de sol près de votre village du 16 au 21 novembre. Les trous sont rebouchés le jour même. Pour toute question, appelez le 07 00 00 00 00.',
-    channels: ['sms', 'vocal'],
-    villageIds: ['v-01', 'v-02', 'v-03'],
+    title: 'Passage d’une équipe',
+    message: 'Bonjour {nom}. Une équipe de LEA fera des prélèvements de sol près de {localite} à partir du {date}. Les trous sont rebouchés le jour même.',
     date: '2026-11-16',
-    sentAt: '2026-11-13T09:12:00.000Z',
     status: 'envoyee',
-    acks: { 'v-01': 'confirme', 'v-02': 'recu', 'v-03': 'question' },
+    createdAt: '2026-11-13T09:12:00.000Z',
+    recipients: [
+      { contactId: 'k-1', name: 'Nanan Kouassi A.', title: 'Chef de village', locality: 'Kouassikro', whatsapp: '2250700000001', sentAt: '2026-11-13T09:14:00.000Z' },
+      { contactId: 'k-2', name: 'M. Yao B.', title: 'Président de l’association des jeunes', locality: 'Kouassikro', whatsapp: '2250500000002', sentAt: '2026-11-13T09:15:00.000Z' },
+    ],
   },
 ];
 
@@ -116,13 +141,14 @@ const initialPosts: Post[] = [
 function load() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return JSON.parse(raw) as Pick<State, 'points' | 'campaigns' | 'posts' | 'activity'>;
+    if (raw) return JSON.parse(raw) as Pick<State, 'points' | 'contacts' | 'campaigns' | 'posts' | 'activity'>;
   } catch {}
   return null;
 }
 
 const fresh = () => ({
   points: seedPoints(),
+  contacts: initialContacts,
   campaigns: initialCampaigns,
   posts: initialPosts,
   activity: [
@@ -136,9 +162,9 @@ export const useSiege = create<State>((set, get) => {
   const saved = load();
   const persist = () => {
     if (!DEMO) return;
-    const { points, campaigns, posts, activity } = get();
+    const { points, contacts, campaigns, posts, activity } = get();
     try {
-      localStorage.setItem(KEY, JSON.stringify({ points, campaigns, posts, activity }));
+      localStorage.setItem(KEY, JSON.stringify({ points, contacts, campaigns, posts, activity }));
     } catch {}
   };
   const log = (what: string) => [{ id: uid(), at: now(), who: PEOPLE.supervisor, what }, ...get().activity].slice(0, 60);
@@ -150,19 +176,18 @@ export const useSiege = create<State>((set, get) => {
     });
   return {
     ...(DEMO ? saved ?? fresh() : EMPTY),
-    villages: DEMO ? VILLAGES : [],
     error: null,
     load: async () => {
       if (DEMO) return;
       try {
-        const [points, villages, campaigns, posts, activity] = await Promise.all([
+        const [points, contacts, campaigns, posts, activity] = await Promise.all([
           call<GeoPoint[]>('GET', '/points'),
-          call<Village[]>('GET', '/villages'),
+          call<Contact[]>('GET', '/contacts'),
           call<Campaign[]>('GET', '/campaigns'),
           call<Post[]>('GET', '/posts'),
           call<Activity[]>('GET', '/activity'),
         ]);
-        set({ points, villages, campaigns, posts, activity, error: null });
+        set({ points, contacts, campaigns, posts, activity, error: null });
       } catch (e) {
         set({ error: (e as Error).message });
       }
@@ -185,8 +210,20 @@ export const useSiege = create<State>((set, get) => {
     },
     saveCampaign: (c) => {
       if (!DEMO) void remote(call('PUT', `/campaigns/${encodeURIComponent(c.id)}`, c));
-      const exists = get().campaigns.some((x) => x.id === c.id);
-      set({ campaigns: exists ? get().campaigns.map((x) => (x.id === c.id ? c : x)) : [c, ...get().campaigns], activity: c.status === 'envoyee' ? log(`Message envoyé à ${c.villageIds.length} village${c.villageIds.length > 1 ? 's' : ''}`) : get().activity });
+      const before = get().campaigns.find((x) => x.id === c.id);
+      const started = c.status === 'envoyee' && before?.status !== 'envoyee';
+      set({ campaigns: before ? get().campaigns.map((x) => (x.id === c.id ? c : x)) : [c, ...get().campaigns], activity: started ? log(`Message WhatsApp préparé pour ${c.recipients.length} relais`) : get().activity });
+      persist();
+    },
+    saveContact: (c) => {
+      if (!DEMO) void remote(call('PUT', `/contacts/${encodeURIComponent(c.id)}`, c));
+      const exists = get().contacts.some((x) => x.id === c.id);
+      set({ contacts: exists ? get().contacts.map((x) => (x.id === c.id ? c : x)) : [...get().contacts, c] });
+      persist();
+    },
+    deleteContact: (id) => {
+      if (!DEMO) void remote(call('DELETE', `/contacts/${encodeURIComponent(id)}`));
+      set({ contacts: get().contacts.filter((x) => x.id !== id) });
       persist();
     },
     savePost: (p) => {

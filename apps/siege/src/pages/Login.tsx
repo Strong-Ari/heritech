@@ -22,13 +22,13 @@ export default function Login() {
   };
 
   return (
-    <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', background: 'var(--night)', padding: 16 }}>
-      <form className="card" onSubmit={submit} style={{ width: 'min(420px, 100%)', display: 'grid', gap: 14 }}>
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-          <img src="/brand/lea-mark.png" alt="LEA" style={{ height: 40 }} />
+    <div className="login">
+      <form className="card" onSubmit={submit}>
+        <div style={{ display: 'flex', gap: 14, alignItems: 'center' }}>
+          <img src="/brand/lea-mark.png" alt="LEA" style={{ height: 52 }} />
           <div>
-            <b style={{ display: 'block' }}>HeriTech Siège</b>
-            <span style={{ color: 'var(--ink-mute)', fontSize: 14 }}>Lagune Exploration Afrique</span>
+            <h1>HeriTech Siège</h1>
+            <span style={{ color: 'var(--ink-mute)', fontSize: 15 }}>Lagune Exploration Afrique</span>
           </div>
         </div>
         <div className="field">

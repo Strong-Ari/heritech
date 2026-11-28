@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { ClipboardCheck, ExternalLink, LayoutDashboard, Map, Megaphone, Menu, Table2, Users } from 'lucide-react';
+import { ClipboardCheck, ExternalLink, LayoutDashboard, Map, Megaphone, Menu, MessageCircle, Table2, Users } from 'lucide-react';
 import { useEffect } from 'react';
 import { useSiege } from '~/store';
 import { DEMO, useAuth } from '~/api';
@@ -33,7 +33,8 @@ export function Shell() {
     { to: '/fiches', label: 'Fiches et exports', Icon: Table2 },
   ];
   const nav2 = [
-    { to: '/villages', label: 'Villages', Icon: Users },
+    { to: '/relais', label: 'Relais communautaires', Icon: Users },
+    { to: '/messages', label: 'Messages WhatsApp', Icon: MessageCircle },
     { to: '/contenus', label: 'Contenus réseaux', Icon: Megaphone },
   ];
   return (
@@ -61,7 +62,7 @@ export function Shell() {
             {count ? <span className="count">{count}</span> : null}
           </NavLink>
         ))}
-        <div className="group">Communautés et communication</div>
+        <div className="group">Communautés</div>
         {nav2.map(({ to, label, Icon }) => (
           <NavLink key={to} to={to} className={({ isActive }) => 'nav' + (isActive ? ' on' : '')}>
             <Icon size={19} />

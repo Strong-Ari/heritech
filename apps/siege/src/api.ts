@@ -55,7 +55,7 @@ export const useAuth = create<AuthState>((set) => ({
   },
 }));
 
-export async function call<T>(method: 'GET' | 'POST' | 'PUT', path: string, body?: unknown): Promise<T> {
+export async function call<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: string, body?: unknown): Promise<T> {
   const token = useAuth.getState().token;
   let res: Response;
   try {
