@@ -3,6 +3,7 @@ import { ArrowRight, Box, Phone } from 'lucide-react';
 import { Flyover, CAMERAS } from '~/components/Flyover';
 import { stats } from '~/data';
 import { CHAPTERS } from '~/pages/Visite';
+import { useReveal } from '~/components/reveal';
 
 const NEWS = [
   { date: '18 novembre 2026', figure: `${stats.grid} %`, title: 'La campagne de géochimie avance à Anta Mining', text: 'Plus de la moitié de la grille de prélèvement est réalisée. Chaque échantillon est géolocalisé et vérifié au siège le jour même.' },
@@ -11,6 +12,7 @@ const NEWS = [
 ];
 
 export default function Home() {
+  useReveal();
   return (
     <>
       <div className="hero">
@@ -19,8 +21,8 @@ export default function Home() {
         <div className="content">
           <div className="wrap">
             <div className="inner">
-              <div className="kicker">Permis de recherche de Bongouanou</div>
-              <h1>Explorer le sous-sol, en toute transparence</h1>
+              <div className="badge"><span className="dot" />Permis de recherche de Bongouanou</div>
+              <h1>Explorer le sous-sol, <em>en toute transparence</em></h1>
               <p>Le projet Anta Mining vu du ciel, suivi au jour le jour par nos géologues, et partagé avec les villages qui l’entourent.</p>
               <div className="ctas">
                 <Link to="/visite" className="btn light"><Box size={19} /> Visiter le site en 3D</Link>
@@ -29,6 +31,7 @@ export default function Home() {
             </div>
           </div>
         </div>
+        <a className="scroll-hint" href="#projet" aria-label="Découvrir le projet"><span /></a>
         <div className="caption">Vue réelle du permis : imagerie satellite sur le relief</div>
       </div>
 
@@ -44,10 +47,10 @@ export default function Home() {
         </div>
       </div>
 
-      <section>
+      <section id="projet">
         <div className="wrap">
           <div className="eyebrow">Notre façon de travailler</div>
-          <h2 style={{ fontSize: 34, maxWidth: 720 }}>Une seule information, du terrain au village</h2>
+          <h2 className="title" style={{ maxWidth: 760 }}>Une seule information, du terrain au village</h2>
           <div className="steps">
             <div className="step"><div className="n">01</div><h3>Sur le terrain</h3><p>Les géologues saisissent leurs fiches sur tablette, avec la position GPS, même loin de tout réseau. Rien ne se perd entre le carnet et le bureau.</p></div>
             <div className="step"><div className="n">02</div><h3>Au siège</h3><p>Le superviseur vérifie chaque fiche le jour même, sur la carte du permis, puis la verse dans la base de LEA et les logiciels des géologues.</p></div>
@@ -63,7 +66,7 @@ export default function Home() {
           </div>
           <div>
             <div className="eyebrow" style={{ color: 'var(--yellow)' }}>Visite 3D</div>
-            <h2 style={{ fontSize: 30 }}>Survolez le permis comme si vous y étiez</h2>
+            <h2 className="title">Survolez le permis comme si vous y étiez</h2>
             <ol>{CHAPTERS.slice(0, 5).map((c) => <li key={c.id}>{c.title}</li>)}</ol>
             <Link to="/visite" className="btn light">Commencer la visite <ArrowRight size={18} /></Link>
           </div>
@@ -73,7 +76,7 @@ export default function Home() {
       <section className="grey">
         <div className="wrap">
           <div className="eyebrow">Actualités</div>
-          <h2 style={{ fontSize: 30 }}>Nouvelles du terrain</h2>
+          <h2 className="title">Nouvelles du terrain</h2>
           <div className="news">
             {NEWS.map((n) => (
               <article key={n.title}>
@@ -89,7 +92,7 @@ export default function Home() {
         <div className="wrap community">
           <div>
             <div className="eyebrow">Vous habitez près du permis ?</div>
-            <h2 style={{ fontSize: 30 }}>Vous êtes prévenus avant chaque passage</h2>
+            <h2 className="title">Vous êtes prévenus avant chaque passage</h2>
             <p className="lead">Dates des prochains travaux, questions sur les prélèvements, champ ou piste abîmés : tout passe par la ligne villages et votre chef de village.</p>
             <Link to="/communautes" className="btn blue" style={{ marginTop: 24 }}>Voir les prochains passages <ArrowRight size={18} /></Link>
           </div>
