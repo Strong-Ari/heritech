@@ -31,6 +31,7 @@ export function openDb(file = process.env.DB_FILE || resolve(here, '../data/heri
 
     CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v INTEGER NOT NULL);
     INSERT OR IGNORE INTO meta (k, v) VALUES ('seq', 0);
+    CREATE TABLE IF NOT EXISTS info (k TEXT PRIMARY KEY, v TEXT NOT NULL);
 
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -97,6 +98,8 @@ export function openDb(file = process.env.DB_FILE || resolve(here, '../data/heri
       created_at TEXT NOT NULL
     );
   `);
+  // Identifiant de cette base : si le serveur repart d'une base vide, les tablettes le voient et renvoient leurs fiches.
+  db.prepare("INSERT OR IGNORE INTO info (k, v) VALUES ('epoch', ?)").run(randomBytes(8).toString('hex'));
   seed(db);
   return db;
 }

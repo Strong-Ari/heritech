@@ -29,6 +29,7 @@ const fail = (status, message) => {
 export function createApp(db = openDb()) {
   const q = (sql) => db.prepare(sql);
   const now = () => new Date().toISOString();
+  const epoch = () => q("SELECT v FROM info WHERE k = 'epoch'").get().v;
   const log = (who, what) => q('INSERT INTO activity (id, at, who, what) VALUES (?, ?, ?, ?)').run(randomUUID(), now(), who, what);
 
   // ───── authentification ─────
@@ -110,7 +111,7 @@ export function createApp(db = openDb()) {
       }
     });
     if (accepted.length) log(`Tablette ${body.device ?? user.team ?? ''}`.trim(), `${accepted.length} fiche${accepted.length > 1 ? 's' : ''} reçue${accepted.length > 1 ? 's' : ''} de ${user.name}`);
-    return { accepted, unchanged, rejected, serverSeq: q(`SELECT v FROM meta WHERE k = 'seq'`).get().v };
+    return { accepted, unchanged, rejected, serverSeq: q(`SELECT v FROM meta WHERE k = 'seq'`).get().v, epoch: epoch() };
   }
 
   /** Retours du siège pour la tablette : décisions des fiches de son équipe changées depuis `since`. */
@@ -118,7 +119,7 @@ export function createApp(db = openDb()) {
     const since = Number(url.searchParams.get('since') ?? 0) || 0;
     const rows = user.role === 'geologue' ? q('SELECT id, version, validation, supervisor_comment, seq FROM geo_points WHERE team = ? AND seq > ? ORDER BY seq').all(user.team, since) : q('SELECT id, version, validation, supervisor_comment, seq FROM geo_points WHERE seq > ? ORDER BY seq').all(since);
     const serverSeq = q(`SELECT v FROM meta WHERE k = 'seq'`).get().v;
-    return { decisions: rows.map((r) => ({ id: r.id, version: r.version, validation: r.validation, supervisorComment: r.supervisor_comment })), serverSeq };
+    return { decisions: rows.map((r) => ({ id: r.id, version: r.version, validation: r.validation, supervisorComment: r.supervisor_comment })), serverSeq, epoch: epoch() };
   }
 
   const listPoints = () => q('SELECT * FROM geo_points ORDER BY json_extract(data, \'$.collectedAt\') DESC').all().map(toPoint);

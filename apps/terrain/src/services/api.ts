@@ -71,4 +71,4 @@ export interface Decision {
 }
 
 export const apiPush = (payload: unknown) => request<PushResult>('POST', '/sync/push', payload, 60000);
-export const apiPull = (since: number) => request<{ decisions: Decision[]; serverSeq: number }>('GET', `/sync/pull?since=${since}`);
+export const apiPull = (since: number) => request<{ decisions: Decision[]; serverSeq: number; epoch: string }>('GET', `/sync/pull?since=${since}`);

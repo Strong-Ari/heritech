@@ -47,6 +47,7 @@ r = await call('GET', '/sync/pull?since=0', null, koffi);
 const dec = Object.fromEntries(r.body.decisions.map((d) => [d.id, d]));
 ok(dec.a.validation === 'validee' && dec.b.validation === 'a_corriger' && dec.b.supervisorComment === 'Profondeur à confirmer', 'pull : décisions reçues par la tablette');
 const cursor = r.body.serverSeq;
+ok(typeof r.body.epoch === 'string' && r.body.epoch.length > 8, 'pull donne l’identifiant de la base');
 ok((await call('GET', '/sync/pull?since=' + cursor, null, koffi)).body.decisions.length === 0, 'pull incrémental : rien de neuf');
 ok((await call('GET', '/sync/pull?since=0', null, traore)).body.decisions.length === 0, 'autre équipe ne voit rien');
 

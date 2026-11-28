@@ -35,6 +35,17 @@ export async function runSync(online: boolean, onStep?: (s: string) => void): Pr
 
   try {
     step('Connexion au serveur du siège');
+    // Le serveur a-t-il été recréé à vide (hébergement gratuit qui efface son disque) ? Alors il a perdu
+    // nos fiches : on les remet toutes dans la file. Renvoyer est sans risque, le serveur évite les doublons.
+    const probe = await apiPull(loadKey<number>('pullSeq') ?? 0);
+    const knownEpoch = loadKey<string>('serverEpoch');
+    if (knownEpoch && knownEpoch !== probe.epoch) {
+      step('Le serveur a été réinitialisé : renvoi de toutes les fiches');
+      state().replacePoints(state().points.map((p) => (p.sync === 'envoyee' ? { ...p, sync: 'a_synchroniser' as const } : p)));
+      saveKey('pullSeq', 0);
+      saveKey('auditCursor', '');
+    }
+    saveKey('serverEpoch', probe.epoch);
     const pending = state().points.filter((p) => p.sync === 'a_synchroniser');
     const auditCursor = loadKey<string>('auditCursor') ?? '';
     const audit = state().audit.filter((a) => a.at > auditCursor);
