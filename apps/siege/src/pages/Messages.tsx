@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Check, ChevronDown, MessageCircle, Send, UsersRound } from 'lucide-react';
-import { useSiege, uid, now, type Campaign } from '~/store';
+import { Check, MessageCircle, Send, UsersRound } from 'lucide-react';
+import { useSiege, uid, now } from '~/store';
 import { DEMO, call } from '~/api';
 import { dateTime, formatPhone, waLink } from '~/lib';
 
@@ -14,80 +14,102 @@ const TEMPLATES = [
 
 const personalise = (text: string, nom: string, localite: string, dateFr: string) => text.replaceAll('{nom}', nom).replaceAll('{localite}', localite).replaceAll('{date}', dateFr);
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+const plural = (n: number, w: string) => `${n} ${w}${n > 1 ? 's' : ''}`;
 
 export default function Messages() {
   const contacts = useSiege((s) => s.contacts);
   const campaigns = useSiege((s) => s.campaigns);
   const save = useSiege((s) => s.saveCampaign);
   const [params] = useSearchParams();
-
-  const localities = useMemo(() => [...new Set(contacts.map((c) => c.locality))].sort((a, b) => a.localeCompare(b, 'fr')), [contacts]);
   const first = params.get('localite');
-  const [locs, setLocs] = useState<string[]>(first && localities.includes(first) ? [first] : []);
-  const [off, setOff] = useState<string[]>([]); // personnes décochées
-  const [showList, setShowList] = useState(false);
+
+  const [sel, setSel] = useState<string[]>([]);
   const [tpl, setTpl] = useState(TEMPLATES[0]);
   const [text, setText] = useState(TEMPLATES[0].text);
   const [date, setDate] = useState(() => new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10));
-  const [auto, setAuto] = useState(false); // envoi automatique WhatsApp activé sur le serveur ?
-  const [batch, setBatch] = useState<Campaign | null>(null);
+  const [auto, setAuto] = useState(false); // envoi automatique WhatsApp Business activé sur le serveur ?
+  const [sent, setSent] = useState<Record<string, string>>({}); // personne -> heure d'envoi, pour ce message
+  const [failed, setFailed] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
+  const [cid, setCid] = useState(uid);
+  const startedAt = useRef<string | null>(null);
+  const applied = useRef(false);
 
+  // Arrivée depuis « Écrire » d'une localité : ses personnes sont déjà cochées.
+  useEffect(() => {
+    if (first && !applied.current && contacts.length) {
+      applied.current = true;
+      setSel(contacts.filter((c) => c.locality === first).map((c) => c.id));
+    }
+  }, [first, contacts]);
   useEffect(() => {
     if (DEMO) return;
     call<{ enabled: boolean }>('GET', '/whatsapp/status').then((r) => setAuto(r.enabled)).catch(() => setAuto(false));
   }, []);
 
+  const groups = useMemo(() => {
+    const names = [...new Set(contacts.map((c) => c.locality))].sort((a, b) => a.localeCompare(b, 'fr'));
+    return names.map((n) => ({ name: n, people: contacts.filter((c) => c.locality === n) }));
+  }, [contacts]);
+
   const dateFr = new Date(date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
-  const chosen = contacts.filter((c) => locs.includes(c.locality) && !off.includes(c.id));
-  const pool = contacts.filter((c) => locs.includes(c.locality));
-  const sample = chosen[0];
+  const chosen = groups.flatMap((g) => g.people).filter((c) => sel.includes(c.id)); // même ordre que la liste affichée
+  const queue = chosen.filter((c) => !sent[c.id]);
+  const done = chosen.length > 0 && queue.length === 0;
+  const sample = queue[0] ?? chosen[0];
   const preview = personalise(text, sample?.name ?? 'M. Yao', sample?.locality ?? 'votre localité', dateFr);
-  const reset = () => { setBatch(null); setProblem(null); };
+  const textFor = (c: { name: string; locality: string }) => personalise(text, c.name, c.locality, dateFr);
 
-  const toggleLoc = (l: string) => { setLocs((s) => (s.includes(l) ? s.filter((x) => x !== l) : [...s, l])); reset(); };
-  const fresh = (): Campaign => ({
-    id: uid(), title: tpl.label, message: text, date, status: 'brouillon', createdAt: now(),
-    recipients: chosen.map((p) => ({ contactId: p.id, name: p.name, title: p.title, locality: p.locality, whatsapp: p.whatsapp, sentAt: null })),
-  });
-  const textFor = (r: { name: string; locality: string }) => personalise(text, r.name, r.locality, dateFr);
+  // Un nouveau texte = un nouveau message : on repart de zéro pour les envois.
+  const restart = () => { setSent({}); setFailed({}); setCid(uid()); startedAt.current = null; };
+  const edit = (fn: () => void) => { fn(); if (Object.keys(sent).length) restart(); };
 
-  // Envoi automatique : un seul clic, le serveur envoie à tout le monde.
+  const toggle = (id: string) => setSel((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
+  const toggleGroup = (ids: string[]) => setSel((s) => (ids.every((i) => s.includes(i)) ? s.filter((x) => !ids.includes(x)) : [...new Set([...s, ...ids])]));
+  const allIds = contacts.map((c) => c.id);
+
+  // Garde la trace : uniquement les personnes à qui le message est réellement parti.
+  const record = (map: Record<string, string>) => {
+    startedAt.current ??= now();
+    save({
+      id: cid, title: tpl.label, message: text, date, status: 'envoyee', createdAt: startedAt.current,
+      recipients: contacts.filter((c) => map[c.id]).map((c) => ({ contactId: c.id, name: c.name, title: c.title, locality: c.locality, whatsapp: c.whatsapp, sentAt: map[c.id] })),
+    });
+  };
+
+  // Sans WhatsApp Business : WhatsApp s'ouvre avec le message prêt pour la prochaine personne.
+  const sendNext = () => {
+    const c = queue[0];
+    if (!c) return;
+    window.open(waLink(c.whatsapp, textFor(c)), '_blank', 'noopener');
+    const map = { ...sent, [c.id]: now() };
+    setSent(map);
+    record(map);
+  };
+  // Avec WhatsApp Business : tout part d'un coup.
   const sendAll = async () => {
-    const c = fresh();
     setBusy(true);
-    setProblem(null);
+    setFailed({});
     try {
-      const { results } = await call<{ results: { to: string; ok: boolean; error?: string }[] }>('POST', '/whatsapp/send', { messages: c.recipients.map((r) => ({ to: r.whatsapp, text: textFor(r) })) });
-      const okTo = new Set(results.filter((x) => x.ok).map((x) => x.to));
-      const done: Campaign = { ...c, status: 'envoyee', recipients: c.recipients.map((r) => (okTo.has(r.whatsapp) ? { ...r, sentAt: now() } : r)) };
-      setBatch(done);
-      save(done);
-      const bad = results.filter((x) => !x.ok);
-      if (bad.length) setProblem(`${bad.length} message${bad.length > 1 ? 's' : ''} non envoyé${bad.length > 1 ? 's' : ''} : ${bad[0].error ?? 'erreur'}. Vous pouvez les envoyer à la main ci-dessous.`);
+      const { results } = await call<{ results: { to: string; ok: boolean; error?: string }[] }>('POST', '/whatsapp/send', { messages: queue.map((c) => ({ to: c.whatsapp, text: textFor(c) })) });
+      const map = { ...sent };
+      const bad: Record<string, string> = {};
+      for (const c of queue) {
+        const r = results.find((x) => x.to === c.whatsapp);
+        if (r?.ok) map[c.id] = now();
+        else bad[c.id] = r?.error ?? 'Erreur';
+      }
+      setSent(map);
+      setFailed(bad);
+      if (Object.keys(map).length) record(map);
     } catch (e) {
-      setProblem((e as Error).message);
-      const c2 = fresh();
-      setBatch(c2);
-      save(c2);
+      setFailed(Object.fromEntries(queue.map((c) => [c.id, (e as Error).message])));
     } finally {
       setBusy(false);
     }
   };
-  // Envoi à la main : WhatsApp s'ouvre avec le message déjà écrit.
-  const prepare = () => { const c = fresh(); setBatch(c); save(c); };
-  const sendTo = (id: string) => {
-    if (!batch) return;
-    const r = batch.recipients.find((x) => x.contactId === id);
-    if (!r) return;
-    window.open(waLink(r.whatsapp, textFor(r)), '_blank', 'noopener');
-    const next: Campaign = { ...batch, status: 'envoyee', recipients: batch.recipients.map((x) => (x.contactId === id ? { ...x, sentAt: now() } : x)) };
-    setBatch(next);
-    save(next);
-  };
-  const sentCount = batch?.recipients.filter((r) => r.sentAt).length ?? 0;
-  const left = batch ? batch.recipients.filter((r) => !r.sentAt) : [];
+
+  const history = campaigns.filter((c) => c.recipients.some((r) => r.sentAt));
 
   if (!contacts.length) {
     return (
@@ -108,105 +130,106 @@ export default function Messages() {
       <div className="head">
         <div>
           <h1>Messages WhatsApp</h1>
-          <p>Choisissez où, écrivez, envoyez.</p>
+          <p>Écrivez le message, cochez les personnes, envoyez.</p>
         </div>
       </div>
 
-      <div className="card flow">
-        <div className="field">
-          <label>Où ?</label>
-          <div className="pills">
-            {localities.map((l) => (
-              <button key={l} className={'pill big' + (locs.includes(l) ? ' on' : '')} onClick={() => toggleLoc(l)}>
-                {locs.includes(l) ? <Check size={17} /> : null}{l} <i>{contacts.filter((c) => c.locality === l).length}</i>
-              </button>
-            ))}
+      <div className="stack">
+        <section className="card">
+          <h2>1. Le message</h2>
+          <div className="stack-s">
+            <div className="pills">
+              {TEMPLATES.map((t) => <button key={t.id} className={'pill' + (tpl.id === t.id ? ' on' : '')} onClick={() => edit(() => { setTpl(t); setText(t.text); })}>{t.label}</button>)}
+            </div>
+            <textarea className="input" rows={5} value={text} onChange={(e) => edit(() => setText(e.target.value))} aria-label="Texte du message" />
+            <div className="row wrap" style={{ gap: 18 }}>
+              <label className="inline-date">Date <input type="date" className="input" value={date} onChange={(e) => edit(() => setDate(e.target.value))} /></label>
+              <span className="tiny">{'{nom}'}, {'{localite}'} et {'{date}'} sont remplacés pour chaque personne.</span>
+            </div>
+            <div className="bubble-wrap" aria-label="Aperçu du message">
+              <div className="bubble">{preview}<small>Ce que recevra {sample?.name ?? 'M. Yao'}</small></div>
+            </div>
           </div>
-          {pool.length ? (
-            <>
-              <button className="linkish" onClick={() => setShowList((v) => !v)}>
-                {chosen.length} personne{chosen.length > 1 ? 's' : ''} recevront le message <ChevronDown size={16} style={{ transform: showList ? 'rotate(180deg)' : undefined }} />
-              </button>
-              {showList ? (
-                <div className="checks">
-                  {pool.map((c) => (
-                    <label key={c.id} className={'check' + (off.includes(c.id) ? '' : ' on')}>
-                      <input type="checkbox" checked={!off.includes(c.id)} onChange={() => { setOff((o) => (o.includes(c.id) ? o.filter((x) => x !== c.id) : [...o, c.id])); reset(); }} />
+        </section>
+
+        <section className="card">
+          <div className="row between wrap" style={{ marginBottom: 6 }}>
+            <h2 style={{ margin: 0 }}>2. Les personnes qui le recevront</h2>
+            <button className="btn ghost sm" onClick={() => setSel(sel.length === allIds.length ? [] : allIds)}>{sel.length === allIds.length ? 'Tout décocher' : 'Tout cocher'}</button>
+          </div>
+          <p className="tiny" style={{ fontSize: 15, margin: '0 0 16px' }}>Cochez les personnes. Seules celles qui sont cochées recevront le message.</p>
+          <div className="stack-s">
+            {groups.map((g) => {
+              const ids = g.people.map((p) => p.id);
+              const all = ids.every((i) => sel.includes(i));
+              return (
+                <div key={g.name} className="grp">
+                  <button className="grp-head" onClick={() => toggleGroup(ids)} aria-label={`${all ? 'Décocher' : 'Cocher'} toute la localité ${g.name}`}>
+                    <span className={'box' + (all ? ' on' : '')}><Check size={15} /></span>
+                    <b>{g.name}</b>
+                    <span className="tiny">{plural(g.people.length, 'personne')}</span>
+                    <span className="grp-act">{all ? 'Tout décocher' : 'Tout cocher'}</span>
+                  </button>
+                  {g.people.map((c) => (
+                    <label key={c.id} className={'check' + (sel.includes(c.id) ? ' on' : '')}>
+                      <input type="checkbox" checked={sel.includes(c.id)} onChange={() => toggle(c.id)} />
                       <span className="box"><Check size={15} /></span>
-                      <span className="who"><b>{c.name}</b><span>{c.title} · {c.locality}</span></span>
+                      <span className="who"><b>{c.name}</b><span>{c.title}</span></span>
+                      <span className="phone-plain">{formatPhone(c.whatsapp)}</span>
+                      {sent[c.id] ? <span className="chip valid"><Check size={14} /> Envoyé à {hhmm(sent[c.id])}</span> : failed[c.id] ? <span className="chip fix">Non envoyé</span> : null}
                     </label>
                   ))}
                 </div>
-              ) : null}
-            </>
-          ) : <span className="tiny" style={{ fontSize: 15 }}>Touchez une ou plusieurs localités.</span>}
-        </div>
+              );
+            })}
+          </div>
+        </section>
+      </div>
 
-        <div className="field">
-          <label htmlFor="m">Message</label>
-          <div className="pills">
-            {TEMPLATES.map((t) => <button key={t.id} className={'pill' + (tpl.id === t.id ? ' on' : '')} onClick={() => { setTpl(t); setText(t.text); reset(); }}>{t.label}</button>)}
-          </div>
-          <textarea id="m" className="input" rows={5} value={text} onChange={(e) => { setText(e.target.value); reset(); }} />
-          <div className="row wrap" style={{ gap: 18 }}>
-            <label className="inline-date">Date <input type="date" className="input" value={date} onChange={(e) => { setDate(e.target.value); reset(); }} aria-label="Date du passage" /></label>
-            <span className="tiny">Le nom, la localité et la date sont remplis pour chaque personne.</span>
-          </div>
-          <div className="bubble-wrap" aria-label="Aperçu">
-            <div className="bubble">{preview}<small>Aperçu pour {sample?.name ?? 'M. Yao'}</small></div>
-          </div>
-        </div>
-
-        {!batch ? (
-          <div className="action">
-            {auto ? (
-              <button className="btn wa xl" disabled={!chosen.length || text.trim().length < 10 || busy} onClick={sendAll}><Send size={22} /> {busy ? 'Envoi…' : `Envoyer à ${chosen.length || '…'} personne${chosen.length > 1 ? 's' : ''}`}</button>
-            ) : (
-              <button className="btn wa xl" disabled={!chosen.length || text.trim().length < 10} onClick={prepare}><MessageCircle size={22} /> Envoyer à {chosen.length || '…'} personne{chosen.length > 1 ? 's' : ''}</button>
-            )}
-            {!auto && !DEMO ? <span className="tiny">Envoi par clic : WhatsApp s’ouvre pour chaque personne avec le message prêt. L’envoi en un seul clic s’active avec WhatsApp Business.</span> : null}
-          </div>
+      <div className="sendbar" role="region" aria-label="Envoi">
+        {!chosen.length ? (
+          <span className="sb-text">Cochez au moins une personne pour pouvoir envoyer.</span>
+        ) : done ? (
+          <>
+            <span className="sb-text ok"><Check size={22} /> Terminé : {plural(chosen.length, 'message')} envoyé{chosen.length > 1 ? 's' : ''}.</span>
+            <button className="btn ghost" onClick={() => { restart(); setSel([]); }}>Nouveau message</button>
+          </>
         ) : (
-          <div className="result">
-            <div className="progress"><i style={{ width: `${(sentCount / Math.max(1, batch.recipients.length)) * 100}%` }} /></div>
-            {sentCount === batch.recipients.length ? (
-              <div className="notice ok"><Check size={22} /><span>C’est envoyé : {sentCount} message{sentCount > 1 ? 's' : ''}.</span></div>
+          <>
+            <span className="sb-text">
+              <b>{plural(chosen.length, 'personne')} cochée{chosen.length > 1 ? 's' : ''}</b>
+              <small>{chosen.map((c) => c.name).join(', ')}</small>
+              {Object.keys(failed).length ? <small className="bad-text">{Object.values(failed)[0]}</small> : null}
+            </span>
+            {auto ? (
+              <button className="btn wa lg" disabled={busy || text.trim().length < 10} onClick={sendAll}><Send size={20} /> {busy ? 'Envoi…' : `Envoyer à ${plural(queue.length, 'personne')}`}</button>
             ) : (
-              <>
-                <b className="count-line">{left.length} à envoyer, {sentCount} déjà envoyé{sentCount > 1 ? 's' : ''}</b>
-                {problem ? <div className="notice warn"><span>{problem}</span></div> : null}
-                {left.map((r) => (
-                  <div key={r.contactId} className="send-row">
-                    <div className="who"><b>{r.name}</b><span>{r.locality} · {formatPhone(r.whatsapp)}</span></div>
-                    <button className="btn wa lg" onClick={() => sendTo(r.contactId)}><MessageCircle size={19} /> Envoyer</button>
-                  </div>
-                ))}
-              </>
+              <button className="btn wa lg" disabled={text.trim().length < 10} onClick={sendNext}><MessageCircle size={20} /> Ouvrir WhatsApp pour {queue[0].name}{chosen.length > 1 ? ` (${chosen.length - queue.length + 1} sur ${chosen.length})` : ''}</button>
             )}
-            <div><button className="btn ghost" onClick={() => { setBatch(null); setProblem(null); }}>Nouveau message</button></div>
-          </div>
+          </>
         )}
       </div>
 
-      {campaigns.length ? (
+      {history.length ? (
         <section className="card" style={{ marginTop: 20 }}>
-          <h2>Déjà envoyés</h2>
-          <table className="t">
-            <thead><tr><th>Objet</th><th>Quand</th><th>Où</th><th>Envoyés</th></tr></thead>
-            <tbody>
-              {campaigns.map((c) => {
-                const done = c.recipients.filter((r) => r.sentAt).length;
-                return (
-                  <tr key={c.id}>
-                    <td><b>{c.title}</b></td>
-                    <td className="tiny">{dateTime(c.createdAt)}</td>
-                    <td>{[...new Set(c.recipients.map((r) => r.locality))].join(', ')}</td>
-                    <td><span className={'chip ' + (done === c.recipients.length ? 'valid' : 'sent')}>{done} sur {c.recipients.length}{done ? ` · ${hhmm(c.recipients.find((r) => r.sentAt)!.sentAt!)}` : ''}</span></td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
+          <h2>Messages déjà envoyés</h2>
+          <div className="stack-s">
+            {history.map((c) => {
+              const got = c.recipients.filter((r) => r.sentAt);
+              return (
+                <div key={c.id} className="hist">
+                  <div className="row between wrap">
+                    <b>{c.title}</b>
+                    <span className="tiny">{dateTime(c.createdAt)}</span>
+                  </div>
+                  <div className="row wrap" style={{ gap: 8 }}>
+                    <span className="tiny" style={{ fontSize: 14 }}>Envoyé à :</span>
+                    {got.map((r) => <span key={r.contactId} className="chip valid">{r.name} · {r.locality}</span>)}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </section>
       ) : null}
     </div>

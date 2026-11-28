@@ -265,3 +265,23 @@ table.t { width: 100%; border-collapse: collapse; }
 .count-line { font-family: var(--display); font-size: 20px; }
 .result .send-row { padding: 14px 16px; }
 @media (max-width: 760px) { .flow { padding: 20px; gap: 26px; } }
+
+/* Messages : liste claire des personnes + barre d'envoi */
+.grp { border: 2px solid var(--rule); border-radius: var(--r-m); overflow: hidden; }
+.grp-head { width: 100%; display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: var(--lea-tint); border: 0; text-align: left; font-size: 17px; }
+.grp-head b { font-family: var(--display); font-size: 18px; }
+.grp-act { margin-left: auto; color: var(--lea); font-weight: 700; font-size: 15px; }
+.grp .check { border: 0; border-top: 1px solid var(--grey-tint); border-radius: 0; flex-wrap: wrap; }
+.grp .check.on { background: #f1f7fc; }
+.grp .box { width: 26px; height: 26px; border-radius: 8px; border: 2px solid var(--rule-strong); display: grid; place-items: center; color: transparent; flex: none; background: var(--paper); }
+.grp .box.on { background: var(--lea); border-color: var(--lea); color: #fff; }
+.sendbar { position: sticky; bottom: 16px; margin-top: 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; background: var(--night); color: #fff; border-radius: var(--r-l); padding: 16px 20px; box-shadow: var(--shadow-pop); z-index: 5; }
+.sb-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; font-size: 16px; }
+.sb-text b { font-family: var(--display); font-size: 19px; }
+.sb-text small { color: rgba(255, 255, 255, 0.75); font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sb-text.ok { flex-direction: row; align-items: center; gap: 10px; font-weight: 700; color: #7be0a4; }
+.bad-text { color: #ffb4a3 !important; }
+.sendbar .btn.ghost { background: transparent; color: #fff; border-color: rgba(255, 255, 255, 0.4); }
+.hist { display: grid; gap: 10px; padding: 16px 0; border-bottom: 1px solid var(--grey-tint); }
+.hist:last-child { border-bottom: 0; padding-bottom: 0; }
+@media (max-width: 760px) { .sendbar { bottom: 8px; } .sendbar .btn { width: 100%; } }
