@@ -12,7 +12,18 @@ export function hashPassword(password, salt = randomBytes(16).toString('hex')) {
 }
 
 export function openDb(file = process.env.DB_FILE || resolve(here, '../data/heritech.db')) {
-  if (file !== ':memory:') mkdirSync(dirname(file), { recursive: true });
+  if (file !== ':memory:') {
+    try {
+      mkdirSync(dirname(file), { recursive: true });
+    } catch (e) {
+      // Pas de disque persistant (ex. offre gratuite Render) : on démarre quand même, mais les données
+      // seront perdues à chaque redémarrage ou redéploiement.
+      const fallback = resolve(here, '../data/heritech.db');
+      console.warn(`ATTENTION : impossible d'écrire dans ${dirname(file)} (${e.code}). Base temporaire dans ${fallback} : les données seront PERDUES au redémarrage. Attachez un disque persistant.`);
+      file = fallback;
+      mkdirSync(dirname(file), { recursive: true });
+    }
+  }
   const db = new DatabaseSync(file);
   db.exec(`
     PRAGMA journal_mode = WAL;
