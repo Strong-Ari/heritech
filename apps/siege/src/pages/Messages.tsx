@@ -32,6 +32,7 @@ export default function Messages() {
   const [auto, setAuto] = useState(false); // envoi automatique WhatsApp activé sur le serveur ?
   const [batch, setBatch] = useState<Campaign | null>(null);
   const [busy, setBusy] = useState(false);
+  const [skipped, setSkipped] = useState<string[]>([]); // personnes retirées : aucun message, rien d'enregistré
   const [problem, setProblem] = useState<string | null>(null);
 
   useEffect(() => {
@@ -44,7 +45,7 @@ export default function Messages() {
   const pool = contacts.filter((c) => locs.includes(c.locality));
   const sample = chosen[0];
   const preview = personalise(text, sample?.name ?? 'M. Yao', sample?.locality ?? 'votre localité', dateFr);
-  const reset = () => { setBatch(null); setProblem(null); };
+  const reset = () => { setBatch(null); setProblem(null); setSkipped([]); };
 
   const toggleLoc = (l: string) => { setLocs((s) => (s.includes(l) ? s.filter((x) => x !== l) : [...s, l])); reset(); };
   const fresh = (): Campaign => ({
@@ -74,7 +75,7 @@ export default function Messages() {
     }
   };
   // Envoi à la main : WhatsApp s'ouvre avec le message déjà écrit.
-  const prepare = () => { setProblem(null); setBatch(fresh()); };
+  const prepare = () => { setProblem(null); setSkipped([]); setBatch(fresh()); };
   const sendTo = (id: string) => {
     if (!batch) return;
     const r = batch.recipients.find((x) => x.contactId === id);
@@ -89,14 +90,16 @@ export default function Messages() {
     if (batch && batch.recipients.some((r) => r.sentAt)) save({ ...batch, recipients: batch.recipients.filter((r) => r.sentAt) });
     setBatch(null);
     setProblem(null);
+    setSkipped([]);
   };
   // Retirer une personne de la liste d'envoi.
   const skip = (id: string) => {
     if (!batch) return;
     const next = { ...batch, recipients: batch.recipients.filter((r) => r.contactId !== id) };
-    if (!next.recipients.length) return cancel();
+    if (!next.recipients.some((r) => r.sentAt) && next.recipients.length === 0) return cancel();
+    setSkipped((x) => [...x, batch.recipients.find((r) => r.contactId === id)?.name ?? '']);
     setBatch(next);
-    if (next.recipients.some((r) => r.sentAt)) save(next);
+    if (next.recipients.some((r) => r.sentAt)) save({ ...next, recipients: next.recipients.filter((r) => r.sentAt) });
   };
   const sentCount = batch?.recipients.filter((r) => r.sentAt).length ?? 0;
   const left = batch ? batch.recipients.filter((r) => !r.sentAt) : [];
@@ -182,10 +185,10 @@ export default function Messages() {
           <div className="result">
             <div className="progress"><i style={{ width: `${(sentCount / Math.max(1, batch.recipients.length)) * 100}%` }} /></div>
             {sentCount === batch.recipients.length ? (
-              <div className="notice ok"><Check size={22} /><span>C’est envoyé : {sentCount} message{sentCount > 1 ? 's' : ''}.</span></div>
+              <div className="notice ok"><Check size={22} /><span>C’est envoyé : {sentCount} message{sentCount > 1 ? 's' : ''}.{skipped.length ? ` Retiré, rien envoyé : ${skipped.join(', ')}.` : ''}</span></div>
             ) : (
               <>
-                <b className="count-line">{left.length} à envoyer, {sentCount} déjà envoyé{sentCount > 1 ? 's' : ''}</b>
+                <b className="count-line">{left.length} à envoyer, {sentCount} déjà envoyé{sentCount > 1 ? 's' : ''}{skipped.length ? `, ${skipped.length} retiré${skipped.length > 1 ? 's' : ''}` : ''}</b>
                 {problem ? <div className="notice warn"><span>{problem}</span></div> : null}
                 {left.map((r) => (
                   <div key={r.contactId} className="send-row">
