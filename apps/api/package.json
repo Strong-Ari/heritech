@@ -1,0 +1,12 @@
+{
+  "name": "heritech-api",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "API du siège HeriTech : http + SQLite (node:sqlite), sans dépendance. Node 22.5 ou plus récent.",
+  "engines": { "node": ">=22.5" },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning src/server.mjs",
+    "test": "node --disable-warning=ExperimentalWarning test/api.test.mjs"
+  }
+}

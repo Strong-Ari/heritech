@@ -9,12 +9,14 @@ import { useLayout } from '@/theme/layout';
 import { Button, Notice, Section, T } from '@/components/ui';
 import { DEVICE_ID, useApp } from '@/store/app';
 import { useOnline } from '@/services/device';
-import { runSync } from '@/services/sync';
+import { syncNow } from '@/services/sync';
+import { getSession } from '@/services/api';
 import { shareText } from '@/services/exchange';
 
 export default function Synchro() {
   const online = useOnline();
-  const { points, lastSync, syncing, setSyncing, setLastSync, replacePoints, settings } = useApp();
+  const { points, lastSync, syncing, settings } = useApp();
+  const connected = !!getSession();
   const [steps, setSteps] = useState<string[]>([]);
   const L = useLayout();
 
@@ -25,12 +27,9 @@ export default function Synchro() {
   const photos = pending.reduce((n, p) => n + p.photos.length, 0);
 
   const go = async () => {
-    setSyncing(true);
     setSteps([]);
-    const r = await runSync(useApp.getState().points, online, (s) => setSteps((x) => [...x, s]));
-    replacePoints(r.points);
-    setLastSync(r.log);
-    setSyncing(false);
+    const r = await syncNow(online, (s) => setSteps((x) => [...x, s]));
+    if (!r) return;
     Haptics.notificationAsync(r.log.ok ? Haptics.NotificationFeedbackType.Success : Haptics.NotificationFeedbackType.Warning).catch(() => {});
   };
 
@@ -89,6 +88,13 @@ export default function Synchro() {
               );
             })}
           </Section>
+        ) : null}
+
+        {!connected ? (
+          <View style={{ gap: space.s }}>
+            <Notice tone="warn" text="Cette tablette n’est pas encore connectée au siège. Connectez-vous une fois avec du réseau : ensuite, tout part tout seul." />
+            <Button kind="secondary" label="Connecter la tablette" onPress={() => router.navigate('/plus')} />
+          </View>
         ) : null}
 
         {lastSync ? <Notice tone={lastSync.ok ? 'ok' : 'warn'} text={`${new Date(lastSync.at).toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })} : ${lastSync.message}`} /> : <Notice tone="info" text="Aucune synchronisation depuis l’installation sur cette tablette." />}

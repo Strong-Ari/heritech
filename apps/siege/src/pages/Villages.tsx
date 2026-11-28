@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { CalendarDays, Check, CircleHelp, MessageSquare, Mic, Send, UsersRound } from 'lucide-react';
-import { useSiege, SITE, VILLAGES, uid, now, type Campaign, type Channel } from '~/store';
+import { useSiege, SITE, uid, now, type Campaign, type Channel } from '~/store';
 import { LeafMap } from '~/components/LeafMap';
 import { dateTime } from '~/lib';
 
@@ -20,6 +20,7 @@ const CH: { id: Channel; label: string; detail: string; Icon: typeof MessageSqua
 const ACK = { recu: ['Reçu', 'sent'], confirme: ['Confirmé par le chef', 'valid'], question: ['Question posée', 'fix'] } as const;
 
 export default function Villages() {
+  const VILLAGES = useSiege((s) => s.villages);
   const campaigns = useSiege((s) => s.campaigns);
   const save = useSiege((s) => s.saveCampaign);
   const [sel, setSel] = useState<string[]>(['v-01', 'v-02']);

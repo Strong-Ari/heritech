@@ -1,13 +1,28 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import { ClipboardCheck, ExternalLink, LayoutDashboard, Map, Megaphone, Menu, Table2, Users } from 'lucide-react';
-import { PEOPLE, useSiege } from '~/store';
+import { useEffect } from 'react';
+import { useSiege } from '~/store';
+import { DEMO, useAuth } from '~/api';
 import { received } from '~/lib';
 
 export const SITE_URL = import.meta.env.VITE_SITE_URL ?? 'http://localhost:5174';
 
+const ROLE = { geologue: 'Géologue', superviseur: 'Superviseur géologue', communication: 'Communication', admin: 'Administrateur' } as const;
+
 export function Shell() {
   const points = useSiege((s) => s.points);
+  const load = useSiege((s) => s.load);
+  const error = useSiege((s) => s.error);
+  const user = useAuth((s) => s.user);
+  const logout = useAuth((s) => s.logout);
+  // Les fiches arrivent des tablettes à tout moment : on rafraîchit toutes les 8 secondes.
+  useEffect(() => {
+    void load();
+    const t = setInterval(() => void load(), 8000);
+    return () => clearInterval(t);
+  }, [load]);
+  const name = user?.name ?? 'Dr S. Kouamé';
   const [open, setOpen] = useState(false);
   const loc = useLocation();
   const queue = received(points).filter((p) => p.validation === 'en_attente').length;
@@ -58,14 +73,16 @@ export function Shell() {
           Visite du site
         </a>
         <div className="me">
-          <div className="av">SK</div>
+          <div className="av">{name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</div>
           <div>
-            {PEOPLE.supervisor}
-            <small>Superviseur géologue</small>
+            {name}
+            <small>{ROLE[user?.role ?? 'superviseur']}</small>
+            {!DEMO ? <button className="btn ghost sm" style={{ marginTop: 6 }} onClick={(e) => { e.stopPropagation(); logout(); }}>Se déconnecter</button> : null}
           </div>
         </div>
       </aside>
       <main className="main" key={loc.pathname}>
+        {error ? <div style={{ margin: '12px 24px 0', padding: '10px 14px', borderRadius: 8, background: 'var(--red-tint)', color: 'var(--red)' }}>{error}</div> : null}
         <Outlet />
       </main>
     </div>

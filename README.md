@@ -62,10 +62,11 @@ flowchart LR
 | :-: | --- | --- | --- | --- |
 | 📱 | **Appli tablette** HeriTech Terrain | Géologues sur le terrain | Expo SDK 58, React Native | [`apps/terrain`](apps/terrain) |
 | 🖥️ | **Plateforme du siège** | Superviseur, direction, communication | React 19, Vite, Leaflet | [`apps/siege`](apps/siege) |
+| 🗄️ | **API du siège** | Tablettes, plateforme, site public | Node 22.5+, SQLite (`node:sqlite`), zéro dépendance | [`apps/api`](apps/api) |
 | 🌍 | **Site public** et **visite 3D** | Partenaires, grand public, villages | React 19, Vite, MapLibre GL | [`apps/site`](apps/site) |
 
 > [!NOTE]
-> C’est un **prototype frontend**. Le serveur du siège est simulé et toutes les données sont **fictives** : le site Anta Mining, les équipes, les villages et les personnes ont été inventés à partir de ce que nous avons vu pendant l’immersion.
+> C’est un **prototype**. Le serveur du siège (`apps/api`, SQLite) est réel, mais toutes les données sont **fictives** : le site Anta Mining, les équipes, les villages et les personnes ont été inventés à partir de ce que nous avons vu pendant l’immersion.
 
 ---
 
@@ -151,9 +152,17 @@ Puis, chacun dans son terminal :
 
 | Commande | Ce qui s’ouvre |
 | --- | --- |
+| `npm run dev` | **Tout d'un coup** : API, siège et site (la tablette se lance à part avec `npm run terrain`) |
+| `npm run api` | **API du siège** sur **http://localhost:4000** (à lancer en premier). Crée `apps/api/data/heritech.db` au premier lancement |
 | `npm run siege` | Plateforme du siège sur **http://localhost:5173** |
 | `npm run site` | Site public sur **http://localhost:5174** |
 | `npm run terrain` | Appli tablette : scannez le QR code avec Expo Go |
+
+**Comptes de démonstration** (mot de passe `heritech2026`, à changer avec `SEED_PASSWORD` avant le premier lancement de l'API) :
+`koffi` (géologue E2), `yao` (E1), `traore` (E3), `nguessan` (E4), `kouame` (superviseur), `bamba` (communication), `admin`.
+
+**Brancher la tablette au siège** : dans l'appli, **Plus, Compte du siège**, entrer l'adresse du serveur (`http://<IP de l'ordinateur>:4000/api/v1`, pas `localhost` sur une vraie tablette), l'identifiant et le mot de passe. Une seule fois, avec du réseau. Ensuite les fiches partent seules à chaque retour du réseau.
+Pour tester sans serveur, lancer le siège et le site avec `VITE_API_URL=demo`.
 
 Pour l’appli tablette :
 
@@ -196,6 +205,7 @@ heritech/
 │   │       └── theme/           Couleurs, polices, mise en page téléphone et tablette
 │   ├── siege/                   Plateforme du siège (React, Vite, Leaflet)
 │   │   └── src/pages/           Tableau de bord, Validation, Carte, Fiches, Villages, Contenus
+│   ├── api/                     API du siège (Node, SQLite) : sync, validation, villages, signalements
 │   └── site/                    Site public (React, Vite, MapLibre GL)
 │       └── src/pages/           Accueil, Visite 3D, Communautés
 ├── docs/images/                 Captures de ce README
@@ -225,6 +235,19 @@ heritech/
 | KML | Google Earth | Pour montrer les points en réunion |
 | CSV collar, survey, interval | Leapfrog Geo | Chaque fosse devient un sondage court |
 
+### L’API du siège
+
+| Route | Qui | Rôle |
+| --- | --- | --- |
+| `POST /auth/login` | tous | Jeton de session (valable 90 jours, pour les longues missions hors réseau) |
+| `POST /sync/push` | géologue, superviseur | Reçoit les fiches et le journal. **Idempotent** : même identifiant et même version, rien ne change. Version plus récente : remplace et repasse « en attente » (RG10). La tablette ne peut jamais se valider elle-même |
+| `GET /sync/pull?since=N` | géologue | Décisions du superviseur sur les fiches de son équipe, depuis le curseur `N` |
+| `GET /points`, `POST /points/validate`, `POST /points/:id/fix` | siège | Liste, validation, demande de correction |
+| `GET/PUT /campaigns`, `/posts`, `GET /villages`, `/activity`, `/reports` | siège | Villages, campagnes, publications, signalements |
+| `POST /public/reports` | public | Signalement du site, numéro de suivi `SIG-xxxx`, limité à 10 par heure et par connexion |
+
+`npm run api:test` lance 29 vérifications de bout en bout (idempotence, rôles, versions, signalements) sur une base en mémoire.
+
 ### Ce qui marche sans réseau
 
 | | Sans réseau | Avec réseau |
@@ -233,7 +256,7 @@ heritech/
 | GPS de la tablette et import GPX | ✅ | ✅ |
 | Plan du permis (dessiné sur la tablette) | ✅ | ✅ |
 | Carte satellite | Plan à la place | ✅ |
-| Synchronisation avec le siège | Fiches mises en file | ✅ |
+| Synchronisation avec le siège | Fiches mises en file, envoyées **automatiquement** au retour du réseau | ✅ |
 | Scan IA des fiches papier | Photo gardée, lue plus tard | ✅ |
 
 ---
@@ -258,7 +281,8 @@ Polices : **Krona One** pour les titres et **Kumbh Sans** pour le texte, comme s
 - [x] Appli tablette hors ligne, fiches sol et affleurement, deux GPS, contrôles, exports
 - [x] Plateforme du siège : validation, carte, exports, villages, contenus
 - [x] Site public et visite 3D sur l’imagerie et le relief réels
-- [ ] API du siège et base de données (`/api/v1/sync/push` et `/pull`) à la place de la simulation
+- [x] API du siège et base de données SQLite (`/api/v1/sync/push` et `/pull`), comptes et rôles
+- [ ] Envoi des photos au serveur (elles restent sur la tablette pour l'instant)
 - [ ] Envoi réel des SMS et appels vocaux par un opérateur ivoirien
 - [ ] Vues au sol à 360° dans la visite
 - [ ] APK de l’appli (EAS Build) : carte satellite hors ligne, lecture IA sans réseau, base chiffrée

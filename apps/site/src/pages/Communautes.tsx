@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Phone, Send } from 'lucide-react';
+import { sendReport } from '../api';
 
 const PASSAGES = [
   { d: '25', m: 'nov.', village: 'Kouassikro et Abronamoué', what: 'Prélèvements de sol, équipe de 4 personnes, pendant 5 jours.' },
@@ -17,7 +18,21 @@ const FAQ = [
 export default function Communautes() {
   const [sent, setSent] = useState<string | null>(null);
   const [form, setForm] = useState({ name: '', village: '', phone: '', text: '' });
-  const ok = form.village && form.text.length > 10;
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const ok = form.village && form.text.length > 10 && !busy;
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      setSent(await sendReport({ village: form.village, name: form.name, phone: form.phone, message: form.text }));
+    } catch (x) {
+      setError((x as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   return (
     <>
@@ -60,12 +75,13 @@ export default function Communautes() {
               {sent ? (
                 <div className="ok">Merci. Votre signalement est enregistré sous le numéro <b>{sent}</b>. Le chargé des relations avec les communautés vous rappelle sous 48 heures.</div>
               ) : (
-                <form onSubmit={(e) => { e.preventDefault(); setSent('SIG-' + Math.floor(1000 + Math.random() * 9000)); }}>
+                <form onSubmit={submit}>
                   <div className="field"><label htmlFor="v">Village</label><input id="v" className="input" value={form.village} onChange={(e) => setForm({ ...form, village: e.target.value })} /></div>
                   <div className="field"><label htmlFor="n">Votre nom (facultatif)</label><input id="n" className="input" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
                   <div className="field"><label htmlFor="p">Téléphone pour vous rappeler (facultatif)</label><input id="p" className="input" inputMode="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></div>
                   <div className="field"><label htmlFor="t">Que s’est-il passé ?</label><textarea id="t" className="input" value={form.text} onChange={(e) => setForm({ ...form, text: e.target.value })} placeholder="Par exemple : une fosse n’a pas été rebouchée près de mon champ de cacao." /></div>
-                  <button className="btn blue" type="submit" disabled={!ok} style={{ opacity: ok ? 1 : 0.5 }}><Send size={17} /> Envoyer le signalement</button>
+                  <button className="btn blue" type="submit" disabled={!ok} style={{ opacity: ok ? 1 : 0.5 }}><Send size={17} /> {busy ? 'Envoi…' : 'Envoyer le signalement'}</button>
+                  {error ? <div style={{ marginTop: 12, color: '#b23a1e' }}>{error}</div> : null}
                 </form>
               )}
             </div>

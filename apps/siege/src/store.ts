@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { MISSIONS, SITE, seedPoints } from '@/data/seed';
 import type { GeoPoint } from '@/domain/types';
 import { toLatLon } from '@/domain/geo';
+import { DEMO, call } from '~/api';
 
 /**
  * Prototype state of the HQ platform. In production it comes from the API
@@ -76,6 +77,9 @@ export const PEOPLE = { supervisor: 'Dr S. Kouamé', media: 'A. Bamba' };
 
 interface State {
   points: GeoPoint[];
+  villages: Village[];
+  error: string | null;
+  load: () => Promise<void>;
   campaigns: Campaign[];
   posts: Post[];
   activity: Activity[];
@@ -87,6 +91,7 @@ interface State {
 }
 
 const KEY = 'heritech-siege-v1';
+const EMPTY = { points: [] as GeoPoint[], campaigns: [] as Campaign[], posts: [] as Post[], activity: [] as Activity[] };
 const now = () => new Date().toISOString();
 const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -130,15 +135,40 @@ const fresh = () => ({
 export const useSiege = create<State>((set, get) => {
   const saved = load();
   const persist = () => {
+    if (!DEMO) return;
     const { points, campaigns, posts, activity } = get();
     try {
       localStorage.setItem(KEY, JSON.stringify({ points, campaigns, posts, activity }));
     } catch {}
   };
   const log = (what: string) => [{ id: uid(), at: now(), who: PEOPLE.supervisor, what }, ...get().activity].slice(0, 60);
+  // Mode serveur : affichage immédiat, puis confirmation auprès de l'API et rechargement.
+  const remote = (p: Promise<unknown>) =>
+    p.then(() => get().load()).catch((e: Error) => {
+      set({ error: e.message });
+      return get().load();
+    });
   return {
-    ...(saved ?? fresh()),
+    ...(DEMO ? saved ?? fresh() : EMPTY),
+    villages: DEMO ? VILLAGES : [],
+    error: null,
+    load: async () => {
+      if (DEMO) return;
+      try {
+        const [points, villages, campaigns, posts, activity] = await Promise.all([
+          call<GeoPoint[]>('GET', '/points'),
+          call<Village[]>('GET', '/villages'),
+          call<Campaign[]>('GET', '/campaigns'),
+          call<Post[]>('GET', '/posts'),
+          call<Activity[]>('GET', '/activity'),
+        ]);
+        set({ points, villages, campaigns, posts, activity, error: null });
+      } catch (e) {
+        set({ error: (e as Error).message });
+      }
+    },
     validate: (ids) => {
+      if (!DEMO) void remote(call('POST', '/points/validate', { ids }));
       set({
         points: get().points.map((p) => (ids.includes(p.id) ? { ...p, validation: 'validee', supervisorComment: null, updatedAt: now() } : p)),
         activity: log(ids.length > 1 ? `${ids.length} fiches validées` : `Fiche ${get().points.find((p) => p.id === ids[0])?.reference} validée`),
@@ -146,6 +176,7 @@ export const useSiege = create<State>((set, get) => {
       persist();
     },
     requestFix: (id, comment) => {
+      if (!DEMO) void remote(call('POST', `/points/${encodeURIComponent(id)}/fix`, { comment }));
       set({
         points: get().points.map((p) => (p.id === id ? { ...p, validation: 'a_corriger', supervisorComment: comment, updatedAt: now() } : p)),
         activity: log(`Correction demandée sur ${get().points.find((p) => p.id === id)?.reference}`),
@@ -153,11 +184,13 @@ export const useSiege = create<State>((set, get) => {
       persist();
     },
     saveCampaign: (c) => {
+      if (!DEMO) void remote(call('PUT', `/campaigns/${encodeURIComponent(c.id)}`, c));
       const exists = get().campaigns.some((x) => x.id === c.id);
       set({ campaigns: exists ? get().campaigns.map((x) => (x.id === c.id ? c : x)) : [c, ...get().campaigns], activity: c.status === 'envoyee' ? log(`Message envoyé à ${c.villageIds.length} village${c.villageIds.length > 1 ? 's' : ''}`) : get().activity });
       persist();
     },
     savePost: (p) => {
+      if (!DEMO) void remote(call('PUT', `/posts/${encodeURIComponent(p.id)}`, p));
       const exists = get().posts.some((x) => x.id === p.id);
       set({ posts: exists ? get().posts.map((x) => (x.id === p.id ? p : x)) : [p, ...get().posts] });
       persist();

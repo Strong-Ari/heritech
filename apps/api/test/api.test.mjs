@@ -1,0 +1,81 @@
+// Test de bout en bout de l'API sur une base en mémoire : node test/api.test.mjs
+import { openDb } from '../src/db.mjs';
+import { createApp } from '../src/server.mjs';
+
+const server = createApp(openDb(':memory:'));
+await new Promise((r) => server.listen(0, r));
+const base = `http://localhost:${server.address().port}/api/v1`;
+
+let failed = 0;
+const ok = (c, m) => {
+  console.log((c ? 'OK   ' : 'FAIL ') + m);
+  if (!c) failed++;
+};
+const call = async (method, path, body, token) => {
+  const r = await fetch(base + path, { method, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  return { status: r.status, body: await r.json().catch(() => null) };
+};
+const login = async (u) => (await call('POST', '/auth/login', { username: u, password: 'heritech2026' })).body.token;
+
+const koffi = await login('koffi');
+const traore = await login('traore');
+const kouame = await login('kouame');
+const bamba = await login('bamba');
+ok((await call('POST', '/auth/login', { username: 'koffi', password: 'faux' })).status === 401, 'mauvais mot de passe refusé');
+
+const pt = (id, extra = {}) => ({ id, reference: 'ANT-E2-' + id, kind: 'prelevement', missionId: 'm-geo-07', siteId: 'site-anta', team: 'E2', geologist: 'A. Koffi', collectedAt: '2026-11-20T09:00:00Z', position: { easting: 1, northing: 2 }, soil: { depthCm: 60 }, comment: '', photos: [], version: 1, sync: 'a_synchroniser', validation: 'validee', ...extra });
+const audit = [{ id: 'au1', pointId: 'a', action: 'creation', at: '2026-11-20T09:05:00Z', device: 'TAB', before: null, after: '{}' }];
+
+let r = await call('POST', '/sync/push', { device: 'TAB-E2-01', points: [pt('a'), pt('b')], audit }, koffi);
+ok(r.body.accepted.length === 2, 'push initial : 2 fiches');
+r = await call('POST', '/sync/push', { device: 'TAB-E2-01', points: [pt('a'), pt('b')], audit }, koffi);
+ok(r.body.accepted.length === 0 && r.body.unchanged.length === 2, 'push répété : idempotent');
+let all = (await call('GET', '/points', null, kouame)).body;
+ok(all.length === 2, 'pas de doublon');
+ok(all.every((p) => p.validation === 'en_attente'), 'la tablette ne peut pas se valider elle-même');
+
+r = await call('POST', '/sync/push', { points: [pt('c', { team: 'E3', reference: 'X' })] }, koffi);
+ok(r.body.rejected.length === 1, 'autre équipe refusée');
+r = await call('POST', '/sync/push', { points: [pt('d', { reference: 'ANT-E2-a' })] }, koffi);
+ok(r.body.rejected.length === 1, 'référence en double refusée');
+
+ok((await call('POST', '/points/validate', { ids: ['a'] }, koffi)).status === 403, 'géologue ne peut pas valider');
+ok((await call('POST', '/points/validate', { ids: ['a'] }, kouame)).body.validated === 1, 'superviseur valide');
+ok((await call('POST', '/points/b/fix', { comment: 'Profondeur à confirmer' }, kouame)).status === 200, 'superviseur demande une correction');
+
+r = await call('GET', '/sync/pull?since=0', null, koffi);
+const dec = Object.fromEntries(r.body.decisions.map((d) => [d.id, d]));
+ok(dec.a.validation === 'validee' && dec.b.validation === 'a_corriger' && dec.b.supervisorComment === 'Profondeur à confirmer', 'pull : décisions reçues par la tablette');
+const cursor = r.body.serverSeq;
+ok((await call('GET', '/sync/pull?since=' + cursor, null, koffi)).body.decisions.length === 0, 'pull incrémental : rien de neuf');
+ok((await call('GET', '/sync/pull?since=0', null, traore)).body.decisions.length === 0, 'autre équipe ne voit rien');
+
+await call('POST', '/sync/push', { points: [pt('a'), pt('b')] }, koffi);
+all = (await call('GET', '/points', null, kouame)).body;
+ok(all.find((p) => p.id === 'a').validation === 'validee', 'renvoi même version : décision conservée');
+await call('POST', '/sync/push', { points: [pt('b', { version: 2, soil: { depthCm: 80 } })] }, koffi);
+const b = (await call('GET', '/points', null, kouame)).body.find((p) => p.id === 'b');
+ok(b.version === 2 && b.validation === 'en_attente' && b.supervisorComment === null && b.soil.depthCm === 80, 'version 2 : à revalider');
+ok((await call('GET', '/sync/pull?since=' + cursor, null, koffi)).body.decisions.some((d) => d.id === 'b' && d.version === 2), 'pull voit la nouvelle version');
+
+ok((await call('GET', '/points', null, koffi)).status === 403, 'géologue ne lit pas toutes les fiches');
+ok((await call('GET', '/points')).status === 401, 'sans connexion : 401');
+ok((await call('POST', '/sync/push', { points: [pt('z')] }, bamba)).status === 403, 'communication ne peut pas envoyer de fiches');
+
+const camp = { id: 'c-1', title: 'Passage', message: 'Bonjour', channels: ['sms'], villageIds: ['v-01'], date: '2026-12-01', sentAt: '2026-11-28T10:00:00Z', status: 'envoyee', acks: {} };
+ok((await call('PUT', '/campaigns/c-1', camp, kouame)).status === 200 && (await call('GET', '/campaigns', null, kouame)).body.length === 1, 'campagne enregistrée');
+ok((await call('PUT', '/campaigns/c-1', camp, bamba)).status === 403, 'communication ne peut pas envoyer aux villages');
+ok((await call('PUT', '/posts/p-1', { id: 'p-1', network: 'linkedin', headline: 'x' }, bamba)).status === 200, 'communication enregistre une publication');
+ok((await call('GET', '/villages', null, kouame)).body.length === 5, '5 villages');
+ok((await call('GET', '/reference', null, koffi)).body.missions.length === 2, 'référentiel site et missions');
+
+r = await call('POST', '/public/reports', { village: 'Kouassikro', message: 'Une fosse non rebouchée près de mon champ' });
+ok(r.status === 201 && /^SIG-\d{4}$/.test(r.body.trackingNo), 'signalement public : ' + r.body.trackingNo);
+ok((await call('POST', '/public/reports', { village: 'K', message: 'court' })).status === 400, 'signalement invalide refusé');
+ok((await call('GET', '/reports', null, kouame)).body.length === 1, 'superviseur lit les signalements');
+ok((await call('GET', '/reports')).status === 401, 'signalements non publics');
+ok((await call('GET', '/activity', null, kouame)).body.length >= 4, 'journal d’activité alimenté');
+
+server.close();
+console.log(failed ? `\n${failed} test(s) en échec` : '\nTous les tests passent');
+process.exit(failed ? 1 : 0);
