@@ -68,15 +68,13 @@ export default function Messages() {
       if (bad.length) setProblem(`${bad.length} message${bad.length > 1 ? 's' : ''} non envoyé${bad.length > 1 ? 's' : ''} : ${bad[0].error ?? 'erreur'}. Vous pouvez les envoyer à la main ci-dessous.`);
     } catch (e) {
       setProblem((e as Error).message);
-      const c2 = fresh();
-      setBatch(c2);
-      save(c2);
+      setBatch(fresh());
     } finally {
       setBusy(false);
     }
   };
   // Envoi à la main : WhatsApp s'ouvre avec le message déjà écrit.
-  const prepare = () => { const c = fresh(); setBatch(c); save(c); };
+  const prepare = () => { setProblem(null); setBatch(fresh()); };
   const sendTo = (id: string) => {
     if (!batch) return;
     const r = batch.recipients.find((x) => x.contactId === id);
@@ -85,6 +83,20 @@ export default function Messages() {
     const next: Campaign = { ...batch, status: 'envoyee', recipients: batch.recipients.map((x) => (x.contactId === id ? { ...x, sentAt: now() } : x)) };
     setBatch(next);
     save(next);
+  };
+  // Annuler : plus aucun envoi. Ce qui est déjà parti reste dans l'historique, le reste est oublié.
+  const cancel = () => {
+    if (batch && batch.recipients.some((r) => r.sentAt)) save({ ...batch, recipients: batch.recipients.filter((r) => r.sentAt) });
+    setBatch(null);
+    setProblem(null);
+  };
+  // Retirer une personne de la liste d'envoi.
+  const skip = (id: string) => {
+    if (!batch) return;
+    const next = { ...batch, recipients: batch.recipients.filter((r) => r.contactId !== id) };
+    if (!next.recipients.length) return cancel();
+    setBatch(next);
+    if (next.recipients.some((r) => r.sentAt)) save(next);
   };
   const sentCount = batch?.recipients.filter((r) => r.sentAt).length ?? 0;
   const left = batch ? batch.recipients.filter((r) => !r.sentAt) : [];
@@ -178,30 +190,40 @@ export default function Messages() {
                 {left.map((r) => (
                   <div key={r.contactId} className="send-row">
                     <div className="who"><b>{r.name}</b><span>{r.locality} · {formatPhone(r.whatsapp)}</span></div>
+                    <button className="btn ghost" onClick={() => skip(r.contactId)} aria-label={`Ne pas envoyer à ${r.name}`}>Retirer</button>
                     <button className="btn wa lg" onClick={() => sendTo(r.contactId)}><MessageCircle size={19} /> Envoyer</button>
                   </div>
                 ))}
               </>
             )}
-            <div><button className="btn ghost" onClick={() => { setBatch(null); setProblem(null); }}>Nouveau message</button></div>
+            <div className="row wrap" style={{ gap: 14 }}>
+              {left.length ? (
+                <>
+                  <button className="btn danger" onClick={cancel}>Annuler les envois</button>
+                  <span className="tiny">{sentCount ? 'Les messages déjà envoyés restent envoyés.' : 'Rien n’a encore été envoyé.'}</span>
+                </>
+              ) : (
+                <button className="btn ghost" onClick={() => { setBatch(null); setProblem(null); }}>Nouveau message</button>
+              )}
+            </div>
           </div>
         )}
       </div>
 
-      {campaigns.length ? (
+      {campaigns.some((c) => c.recipients.some((r) => r.sentAt)) ? (
         <section className="card" style={{ marginTop: 20 }}>
           <h2>Déjà envoyés</h2>
           <table className="t">
             <thead><tr><th>Objet</th><th>Quand</th><th>Où</th><th>Envoyés</th></tr></thead>
             <tbody>
-              {campaigns.map((c) => {
+              {campaigns.filter((c) => c.recipients.some((r) => r.sentAt)).map((c) => {
                 const done = c.recipients.filter((r) => r.sentAt).length;
                 return (
                   <tr key={c.id}>
                     <td><b>{c.title}</b></td>
                     <td className="tiny">{dateTime(c.createdAt)}</td>
                     <td>{[...new Set(c.recipients.map((r) => r.locality))].join(', ')}</td>
-                    <td><span className={'chip ' + (done === c.recipients.length ? 'valid' : 'sent')}>{done} sur {c.recipients.length}{done ? ` · ${hhmm(c.recipients.find((r) => r.sentAt)!.sentAt!)}` : ''}</span></td>
+                    <td><span className={'chip ' + 'valid'}>Envoyé à {done} personne{done > 1 ? 's' : ''}{done ? ` · ${hhmm(c.recipients.find((r) => r.sentAt)!.sentAt!)}` : ''}</span></td>
                   </tr>
                 );
               })}
