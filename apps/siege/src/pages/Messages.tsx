@@ -147,7 +147,7 @@ export default function Messages() {
           <div className="pills">
             {TEMPLATES.map((t) => <button key={t.id} className={'pill' + (tpl.id === t.id ? ' on' : '')} onClick={() => { setTpl(t); setText(t.text); reset(); }}>{t.label}</button>)}
           </div>
-          <textarea id="m" className="input" rows={5} value={text} onChange={(e) => { setText(e.target.value); reset(); }} />
+          <textarea id="m" className="input" rows={6} value={text} onChange={(e) => { setText(e.target.value); reset(); }} />
           <div className="row wrap" style={{ gap: 18 }}>
             <label className="inline-date">Date <input type="date" className="input" value={date} onChange={(e) => { setDate(e.target.value); reset(); }} aria-label="Date du passage" /></label>
             <span className="tiny">Le nom, la localité et la date sont remplis pour chaque personne.</span>

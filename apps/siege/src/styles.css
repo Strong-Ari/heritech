@@ -249,15 +249,15 @@ table.t { width: 100%; border-collapse: collapse; }
 }
 
 /* Messages : un seul écran simple */
-.page.narrow { max-width: 860px; }
-.flow { display: grid; gap: 32px; padding: 32px; }
+.page.narrow { max-width: 1280px; }
+.flow { display: grid; gap: 36px; padding: 40px 48px; }
 .flow .field > label { font-family: var(--display); font-size: 20px; font-weight: 700; }
 .linkish { align-self: flex-start; display: inline-flex; align-items: center; gap: 8px; background: none; border: 0; padding: 6px 0; color: var(--lea); font-weight: 700; font-size: 16px; }
 .flow .checks { margin-top: 4px; }
 .inline-date { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; }
 .inline-date .input { width: auto; height: 46px; }
 .bubble-wrap { background: #0b141a; border-radius: var(--r-m); padding: 16px; }
-.bubble-wrap .bubble { margin-left: 0; max-width: 560px; }
+.bubble-wrap .bubble { margin-left: 0; max-width: 720px; font-size: 16px; }
 .bubble small { text-align: left; }
 .btn.xl { height: 64px; padding: 0 34px; font-size: 19px; border-radius: 16px; width: 100%; }
 .action { display: grid; gap: 10px; }
