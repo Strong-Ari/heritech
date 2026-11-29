@@ -10,10 +10,15 @@
 //   DELETE /api/v1/contacts/:id                                    (siège)
 //   GET  /api/v1/whatsapp/status | POST /api/v1/whatsapp/send      (siège) envoi WhatsApp Business
 //   POST /api/v1/voice/translate | voice/speak                    (siège) message en langue locale (Djelia)
+//   GET  /api/v1/social/accounts | DELETE /social/accounts/:id       (siège) page Facebook et compte Instagram connectés
+//   GET  /api/v1/social/connect -> { url }  | GET /social/callback   connexion « Se connecter avec Facebook »
+//   PUT  /api/v1/posts/:id/media | POST /posts/:id/publish | DELETE /posts/:id   (siège) publication réelle
+//   GET  /api/v1/public/media/:jeton                                 média lu par Instagram
 //   POST /api/v1/public/reports        (public) signalement du site
 import { createServer } from 'node:http';
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
 import { openDb } from './db.mjs';
+import { createSocial } from './social.mjs';
 
 const STAFF = ['superviseur', 'communication', 'admin'];
 const VALIDATORS = ['superviseur', 'admin'];
@@ -184,6 +189,19 @@ export function createApp(db, { fetchFn = fetch, env = process.env } = {}) {
       for (const k of ['locality', 'title', 'name']) if (String(body[k] ?? '').trim().length < 2) fail(400, 'Renseignez la localité, la fonction et le nom');
       body = { id, locality: String(body.locality).trim().slice(0, 80), title: String(body.title).trim().slice(0, 120), name: String(body.name).trim().slice(0, 120), whatsapp: phone, createdAt: body.createdAt ?? now() };
     }
+    if (table === 'posts') {
+      const prev = (await one('select data from public.posts where id = $1', [id]))?.data;
+      if (prev?.status === 'publie') fail(409, 'Publication déjà en ligne : elle ne peut plus être modifiée');
+      const canValidate = ['communication', 'admin'].includes(user.role);
+      if (!['a_valider', 'planifie'].includes(body.status)) fail(400, 'État inconnu');
+      if (body.status === 'planifie' && prev?.status !== 'planifie' && !canValidate) fail(403, 'Seule la communication valide les publications');
+      if (!Array.isArray(body.accounts) || !body.accounts.length) fail(400, 'Choisissez Facebook, Instagram ou les deux');
+      if (Number.isNaN(Date.parse(body.publishAt ?? ''))) fail(400, 'Date de publication invalide');
+      if (String(body.caption ?? '').length > 2200) fail(400, 'Texte trop long (2200 caractères au plus pour Instagram)');
+      // Ce qui a été publié et les erreurs sont tenus par le serveur, jamais par le navigateur.
+      const { published, errors, failedAt, ...rest } = body;
+      body = { ...rest, published: prev?.published, author: prev?.author ?? user.name, createdAt: prev?.createdAt ?? now() };
+    }
     const before = table === 'campaigns' ? await one("select data->>'status' as s from public.campaigns where id = $1", [id]) : null;
     await db.query(`insert into public.${table} (id, data, updated_at) values ($1, $2::jsonb, $3) on conflict (id) do update set data = excluded.data, updated_at = excluded.updated_at`, [id, JSON.stringify(body), now()]);
     if (table === 'campaigns' && body.status === 'envoyee' && before?.s !== 'envoyee') {
@@ -194,9 +212,10 @@ export function createApp(db, { fetchFn = fetch, env = process.env } = {}) {
   }
   async function removeDoc(user, table, id) {
     allow(user, STAFF);
-    if (table !== 'contacts') fail(404, 'Introuvable');
+    if (!['contacts', 'posts'].includes(table)) fail(404, 'Introuvable');
     const r = await db.query(`delete from public.${table} where id = $1`, [id]);
     if (!r.count) fail(404, 'Introuvable');
+    if (table === 'posts') await db.query('delete from public.post_media where post_id = $1', [id]);
     return { ok: true };
   }
 
@@ -323,6 +342,10 @@ export function createApp(db, { fetchFn = fetch, env = process.env } = {}) {
     return { audio: bytes.toString('base64'), mime: 'audio/mpeg' };
   }
 
+  // ───── réseaux sociaux : Facebook et Instagram (voir social.mjs) ─────
+  const social = createSocial({ db, env, fetchFn, log, now, fail });
+  const COMMS = ['communication', 'admin'];
+
   // ───── signalements publics ─────
   const hits = new Map();
   async function publicReport(ip, body) {
@@ -378,6 +401,16 @@ export function createApp(db, { fetchFn = fetch, env = process.env } = {}) {
       if (m('POST', /^\/api\/v1\/auth\/login$/)) return send(200, await login(body));
       if (m('POST', /^\/api\/v1\/public\/reports$/)) return send(201, await publicReport(req.socket.remoteAddress ?? '?', body));
 
+      if ((r = m('GET', /^\/api\/v1\/public\/media\/([0-9a-f-]{36})$/))) {
+        const f = await social.readMedia(r[1]);
+        res.writeHead(200, { ...cors, 'content-type': f.mime, 'content-length': f.bytes.length, 'cache-control': 'public, max-age=3600' });
+        return res.end(f.bytes);
+      }
+      if (m('GET', /^\/api\/v1\/social\/callback$/)) {
+        res.writeHead(302, { location: await social.callback(url) });
+        return res.end();
+      }
+
       if (!path.startsWith('/api/v1/')) fail(404, 'Introuvable');
       const user = await auth(req);
 
@@ -405,6 +438,21 @@ export function createApp(db, { fetchFn = fetch, env = process.env } = {}) {
       if (m('GET', /^\/api\/v1\/reports$/)) return send(200, await rows('select id, tracking_no as "trackingNo", village, reporter_name as name, reporter_phone as phone, message, status, created_at as "createdAt" from public.reports order by id desc'));
       if ((r = m('PUT', /^\/api\/v1\/campaigns\/([^/]+)$/))) return send(200, await saveDoc(user, 'campaigns', decodeURIComponent(r[1]), body, STAFF));
       if ((r = m('PUT', /^\/api\/v1\/posts\/([^/]+)$/))) return send(200, await saveDoc(user, 'posts', decodeURIComponent(r[1]), body, STAFF));
+      if ((r = m('DELETE', /^\/api\/v1\/posts\/([^/]+)$/))) return send(200, await removeDoc(user, 'posts', decodeURIComponent(r[1])));
+      if ((r = m('PUT', /^\/api\/v1\/posts\/([^/]+)\/media$/))) return send(200, await social.saveMedia(decodeURIComponent(r[1]), body));
+      if ((r = m('POST', /^\/api\/v1\/posts\/([^/]+)\/publish$/))) {
+        allow(user, COMMS);
+        return send(200, await social.publish(decodeURIComponent(r[1]), user.name));
+      }
+      if (m('GET', /^\/api\/v1\/social\/accounts$/)) return send(200, { enabled: social.enabled(), accounts: await social.listAccounts() });
+      if (m('GET', /^\/api\/v1\/social\/connect$/)) {
+        allow(user, COMMS);
+        return send(200, social.connectUrl(user));
+      }
+      if ((r = m('DELETE', /^\/api\/v1\/social\/accounts\/([^/]+)$/))) {
+        allow(user, COMMS);
+        return send(200, await social.disconnect(user, decodeURIComponent(r[1])));
+      }
       fail(404, 'Introuvable');
     } catch (e) {
       if (e instanceof HttpError) return send(e.status, { error: e.message });
@@ -413,12 +461,19 @@ export function createApp(db, { fetchFn = fetch, env = process.env } = {}) {
     }
   }
 
-  return createServer((req, res) => void handle(req, res));
+  const server = createServer((req, res) => void handle(req, res));
+  server.social = social; // programmation des publications (tick)
+  return server;
 }
 
 // Lancement direct : node src/server.mjs
 if (process.argv[1]?.endsWith('server.mjs')) {
   const port = Number(process.env.PORT || 4000);
-  const db = await openDb();
-  createApp(db).listen(port, '0.0.0.0', () => console.log(`API HeriTech sur http://localhost:${port}/api/v1 (base : PostgreSQL / Supabase)`));
+  // --memory : base PostgreSQL en mémoire (PGlite) pour travailler en local sans Supabase. Tout est perdu à l'arrêt.
+  const memory = process.argv.includes('--memory') || process.env.DATABASE_URL === 'memory';
+  const db = await openDb({ memory });
+  const app = createApp(db);
+  // Publications programmées : vérifiées chaque minute.
+  setInterval(() => void app.social.tick().catch((e) => console.error('Programmation :', e.message)), 60e3);
+  app.listen(port, '0.0.0.0', () => console.log(`API HeriTech sur http://localhost:${port}/api/v1 (base : ${memory ? 'en mémoire, données perdues à l’arrêt' : 'PostgreSQL / Supabase'})`));
 }

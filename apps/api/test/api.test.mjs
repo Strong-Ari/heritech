@@ -74,8 +74,109 @@ ok((await call('PUT', '/contacts/k-3', { ...ct, id: 'k-3', name: '' }, bamba)).s
 ok((await call('GET', '/contacts', null, kouame)).body.length === 1, 'liste des relais');
 ok((await call('GET', '/contacts', null, koffi)).status === 403, 'géologue ne lit pas les relais');
 ok((await call('DELETE', '/contacts/k-1', null, bamba)).status === 200 && (await call('GET', '/contacts', null, kouame)).body.length === 0, 'relais supprimé');
-ok((await call('PUT', '/posts/p-1', { id: 'p-1', network: 'linkedin', headline: 'x' }, bamba)).status === 200, 'communication enregistre une publication');
 ok((await call('GET', '/villages', null, kouame)).body.length === 5, '5 villages');
+// Réseaux sociaux : Facebook et Instagram
+{
+  const later = new Date(Date.now() + 864e5).toISOString();
+  const sp = { id: 'p-9', accounts: ['fb-1'], kind: 'affiche', template: 'chiffre', headline: 'Une semaine', figure: '42', caption: 'Texte', status: 'a_valider', publishAt: later };
+  ok((await call('PUT', '/posts/p-9', sp, kouame)).status === 200, 'le superviseur propose une publication');
+  ok((await call('PUT', '/posts/p-9', { ...sp, status: 'planifie' }, kouame)).status === 403, 'seule la communication valide une publication');
+  ok((await call('PUT', '/posts/p-8', { ...sp, id: 'p-8', accounts: [] }, bamba)).status === 400, 'au moins un réseau');
+  ok((await call('PUT', '/posts/p-8', { ...sp, id: 'p-8', caption: 'x'.repeat(2300) }, bamba)).status === 400, 'texte trop long pour Instagram refusé');
+  const acc = (await call('GET', '/social/accounts', null, bamba)).body;
+  ok(acc.enabled === false && acc.accounts.length === 0, 'aucun compte, connexion non configurée');
+  ok((await call('GET', '/social/connect', null, bamba)).status === 503, 'connexion Facebook refusée proprement sans application Meta');
+  ok((await call('GET', '/social/accounts', null, koffi)).status === 403, 'géologue ne voit pas les comptes réseaux');
+  ok((await call('DELETE', '/posts/p-9', null, bamba)).status === 200, 'publication supprimée');
+}
+{
+  // Fausse API Meta : connexion, page avec Instagram relié, publication photo/vidéo, préparation Instagram.
+  const meta = [];
+  let igPolls = 0;
+  const res = (j, status = 200) => ({ ok: status < 400, status, json: async () => j });
+  const fake = async (url, o = {}) => {
+    meta.push({ url, o });
+    if (url.includes('/oauth/access_token') && url.includes('code=')) return res({ access_token: 'court' });
+    if (url.includes('/oauth/access_token')) return res({ access_token: 'long' });
+    if (url.includes('/me/accounts')) return res({ data: [{ id: '777', name: 'Lagune Exploration Afrique', access_token: 'page-tok', instagram_business_account: { id: '888', username: 'lagune.exploration' } }] });
+    if (url.endsWith('/777/photos')) return res({ id: 'ph1', post_id: '777_11' });
+    if (url.endsWith('/777/videos')) return res({ id: 'v1' });
+    if (url.endsWith('/888/media')) return res({ id: 'cont1' });
+    if (url.includes('/cont1?')) return res({ status_code: ++igPolls < 2 ? 'IN_PROGRESS' : 'FINISHED' });
+    if (url.endsWith('/888/media_publish')) return res({ id: 'igm1' });
+    if (url.includes('/igm1?')) return res({ permalink: 'https://www.instagram.com/p/abc/' });
+    return res({ error: { message: 'inconnu' } }, 400);
+  };
+  const env = { META_APP_ID: 'app', META_APP_SECRET: 'secret', PUBLIC_URL: 'https://api.lea.test', SIEGE_URL: 'https://siege.lea.test', SOCIAL_POLL_MS: '1' };
+  const app = createApp(await openDb({ memory: true }), { env, fetchFn: fake });
+  await new Promise((r) => app.listen(0, r));
+  const b5 = `http://localhost:${app.address().port}/api/v1`;
+  const req = async (method, path, body, tk) => {
+    const x = await fetch(b5 + path, { method, redirect: 'manual', headers: { 'content-type': 'application/json', ...(tk ? { authorization: 'Bearer ' + tk } : {}) }, body: body ? JSON.stringify(body) : undefined });
+    return { status: x.status, headers: x.headers, body: await x.json().catch(() => null) };
+  };
+  const tk = (await req('POST', '/auth/login', { username: 'bamba', password: 'heritech2026' })).body.token;
+  const sup = (await req('POST', '/auth/login', { username: 'kouame', password: 'heritech2026' })).body.token;
+
+  ok((await req('GET', '/social/connect', null, sup)).status === 403, 'le superviseur ne connecte pas les comptes');
+  const { url } = (await req('GET', '/social/connect', null, tk)).body;
+  const state = new URL(url).searchParams.get('state');
+  ok(url.startsWith('https://www.facebook.com/') && url.includes('instagram_content_publish') && url.includes(encodeURIComponent('https://api.lea.test/api/v1/social/callback')), 'lien « Se connecter avec Facebook »');
+  let cb = await req('GET', '/social/callback?code=abc&state=faux');
+  ok(cb.status === 302 && cb.headers.get('location').includes('connexion=erreur'), 'retour Facebook avec un état inconnu : refusé');
+  cb = await req('GET', `/social/callback?code=abc&state=${state}`);
+  ok(cb.status === 302 && cb.headers.get('location') === 'https://siege.lea.test/reseaux/comptes?connexion=ok', 'retour Facebook : connexion réussie, retour au siège');
+  const accs = (await req('GET', '/social/accounts', null, tk)).body.accounts;
+  ok(accs.length === 2 && accs.some((a) => a.id === 'fb-777' && a.name === 'Lagune Exploration Afrique') && accs.some((a) => a.id === 'ig-888' && a.name === '@lagune.exploration'), 'page Facebook et compte Instagram relié enregistrés');
+  ok(accs.every((a) => !('token' in a)), 'le jeton de la page ne sort jamais du serveur');
+  ok(meta.some((c) => c.url.includes('fb_exchange_token')), 'jeton longue durée demandé');
+
+  const jpg = Buffer.from('ffd8ffe000104a464946', 'hex').toString('base64');
+  const post = { id: 'p-1', accounts: ['fb-777', 'ig-888'], kind: 'affiche', template: 'chiffre', headline: 'Une semaine', figure: '42', caption: 'Une semaine de terrain #LEA', status: 'planifie', publishAt: new Date().toISOString() };
+  ok((await req('PUT', '/posts/p-1', post, tk)).status === 200, 'la communication programme directement');
+  ok((await req('POST', '/posts/p-1/publish', null, tk)).status === 409, 'pas de publication sans image');
+  ok((await req('PUT', '/posts/p-1/media', { mime: 'text/html', data: jpg }, tk)).status === 400, 'format de média refusé');
+  ok((await req('PUT', '/posts/p-1/media', { mime: 'image/jpeg', data: jpg }, tk)).status === 200, 'affiche envoyée au serveur');
+  ok((await req('POST', '/posts/p-1/publish', null, sup)).status === 403, 'le superviseur ne publie pas');
+  const before = meta.length;
+  const pub = (await req('POST', '/posts/p-1/publish', null, tk)).body;
+  const calls = meta.slice(before);
+  const photo = calls.find((c) => c.url.endsWith('/777/photos'));
+  ok(photo && photo.o.body.get('access_token') === 'page-tok' && photo.o.body.get('message') === 'Une semaine de terrain #LEA' && photo.o.body.get('source').size === 10, 'Facebook : photo envoyée sur la page avec le texte');
+  const cont = calls.find((c) => c.url.endsWith('/888/media'));
+  const imageUrl = cont?.o.body.get('image_url') ?? '';
+  ok(imageUrl.startsWith('https://api.lea.test/api/v1/public/media/') && cont.o.body.get('caption') === 'Une semaine de terrain #LEA', 'Instagram : conteneur créé avec l’adresse publique de l’image');
+  ok(calls.some((c) => c.url.endsWith('/888/media_publish') && c.o.body.get('creation_id') === 'cont1') && igPolls >= 2, 'Instagram : attend que le média soit prêt, puis publie');
+  ok(pub.status === 'publie' && pub.published['fb-777'].link === 'https://www.facebook.com/777_11' && pub.published['ig-888'].link === 'https://www.instagram.com/p/abc/', 'publication en ligne sur les deux comptes, avec les liens');
+  const media = await fetch(b5 + imageUrl.replace('https://api.lea.test/api/v1', ''));
+  ok(media.status === 200 && media.headers.get('content-type') === 'image/jpeg' && (await media.arrayBuffer()).byteLength === 10, 'Instagram peut télécharger l’image sans connexion');
+  ok((await fetch(b5 + '/public/media/00000000-0000-0000-0000-000000000000')).status === 404, 'jeton de média inconnu : 404');
+  ok((await req('PUT', '/posts/p-1', post, tk)).status === 409, 'publication en ligne : plus modifiable');
+
+  // Programmation : une vidéo pour plus tard, puis l'heure arrive.
+  const vid = { ...post, id: 'p-2', kind: 'video', accounts: ['fb-777'], publishAt: new Date(Date.now() + 3600e3).toISOString() };
+  await req('PUT', '/posts/p-2', vid, tk);
+  await req('PUT', '/posts/p-2/media', { mime: 'video/mp4', data: jpg }, tk);
+  ok((await app.social.tick()) === 0, 'programmation : rien avant l’heure');
+  await req('PUT', '/posts/p-2', { ...vid, publishAt: new Date(Date.now() - 1000).toISOString() }, tk);
+  ok((await app.social.tick()) === 1, 'programmation : publiée à l’heure prévue');
+  const v = meta.find((c) => c.url.endsWith('/777/videos'));
+  ok(v && v.url.includes('graph-video.facebook.com') && v.o.body.get('description') === post.caption, 'Facebook : vidéo envoyée au point vidéo');
+  const list = (await req('GET', '/posts', null, tk)).body;
+  ok(list.find((p) => p.id === 'p-2').status === 'publie', 'vidéo programmée : en ligne');
+
+  // Erreur Facebook : message clair, pas de nouvel essai automatique.
+  const bad = { ...post, id: 'p-3', accounts: ['fb-777', 'ig-999'], publishAt: new Date(Date.now() - 1000).toISOString() };
+  await req('PUT', '/posts/p-3', bad, tk);
+  await req('PUT', '/posts/p-3/media', { mime: 'image/jpeg', data: jpg }, tk);
+  await app.social.tick();
+  const p3 = (await req('GET', '/posts', null, tk)).body.find((p) => p.id === 'p-3');
+  ok(p3.status === 'planifie' && p3.published['fb-777'] && p3.errors['ig-999'] === 'Compte déconnecté' && p3.failedAt, 'un compte en échec n’empêche pas les autres');
+  ok((await app.social.tick()) === 0, 'après une erreur : pas de nouvel essai automatique');
+
+  ok((await req('DELETE', '/social/accounts/fb-777', null, tk)).status === 200 && (await req('GET', '/social/accounts', null, tk)).body.accounts.length === 0, 'déconnecter la page retire aussi Instagram');
+  app.close();
+}
 ok((await call('GET', '/reference', null, koffi)).body.missions.length === 2, 'référentiel site et missions');
 
 r = await call('POST', '/public/reports', { village: 'Kouassikro', message: 'Une fosse non rebouchée près de mon champ' });

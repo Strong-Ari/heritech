@@ -108,7 +108,7 @@ Le géologue arrive sur la carte satellite de son permis. Tout ce dont il a beso
 | **Carte des sites** | Voit toutes les fiches sur l’image satellite ou le plan, filtrées par type et par équipe. |
 | **Fiches et exports** | Cherche une fiche, exporte en **CSV dans les colonnes de la fiche LEA** ou en **GeoJSON** pour les SIG. |
 | **Localités** | Prévient les localités avant un passage d’équipe, par **SMS**, **message vocal en agni, baoulé ou dioula**, ou **réunion**. Respecte le consentement et suit la réponse de chaque localité. |
-| **Contenus réseaux** | Transforme les chiffres du terrain en publication : visuel aux couleurs de LEA, texte, format par réseau. Bloque les données sensibles (coordonnées, références, teneurs) et passe par une validation de la communication. |
+| **Réseaux sociaux** | Une affiche ou une vidéo de 12 s (créée automatiquement à partir des chiffres du terrain), publiée **pour de vrai** sur la page Facebook et le compte Instagram de LEA, tout de suite ou à l’heure choisie. La communication valide ce que proposent les autres. Bloque les données sensibles (coordonnées, références, teneurs). |
 
 <table>
   <tr>
@@ -135,6 +135,17 @@ Le géologue arrive sur la carte satellite de son permis. Tout ce dont il a beso
 
 > [!TIP]
 > Les **vues au sol à 360°** s’ajouteront à la visite à partir des photos panoramiques du site (camp, tranchée, zone décapée, bas-fond).
+
+---
+
+### Publier sur Facebook et Instagram
+
+1. Sur [developers.facebook.com](https://developers.facebook.com/apps), créez une application de type **Entreprise** et ajoutez **Facebook Login**.
+2. Dans Facebook Login, ajoutez l’adresse de retour `https://<adresse de l’API>/api/v1/social/callback`.
+3. Sur le serveur de l’API, définissez `META_APP_ID`, `META_APP_SECRET`, `PUBLIC_URL` (adresse de l’API) et `SIEGE_URL` (adresse du siège).
+4. Dans le siège, **Réseaux sociaux > Comptes > Se connecter avec Facebook**, avec un compte administrateur de la page de LEA. Le compte Instagram doit être professionnel et relié à la page.
+
+Tant que l’application Meta est en mode développement, seuls ses administrateurs et testeurs peuvent la connecter, ce qui suffit pour la page de LEA. Instagram télécharge l’image ou la vidéo depuis l’API : il faut donc une API en ligne (`PUBLIC_URL`), pas `localhost`.
 
 ---
 
@@ -204,7 +215,7 @@ heritech/
 │   │       ├── store/           État (zustand) et sauvegarde SQLite
 │   │       └── theme/           Couleurs, polices, mise en page téléphone et tablette
 │   ├── siege/                   Plateforme du siège (React, Vite, Leaflet)
-│   │   └── src/pages/           Tableau de bord, Validation, Carte, Fiches, Localités, Contenus
+│   │   └── src/pages/           Tableau de bord, Validation, Carte, Fiches, Relais, Messages, Réseaux sociaux
 │   ├── api/                     API du siège (Node, Supabase) : sync, validation, localités, signalements
 │   └── site/                    Site public (React, Vite, MapLibre GL)
 │       └── src/pages/           Accueil, Visite 3D, Communautés
@@ -244,6 +255,7 @@ heritech/
 | `GET /sync/pull?since=N` | géologue | Décisions du superviseur sur les fiches de son équipe, depuis le curseur `N` |
 | `GET /points`, `POST /points/validate`, `POST /points/:id/fix` | siège | Liste, validation, demande de correction |
 | `GET/PUT /campaigns`, `/posts`, `GET /villages`, `/activity`, `/reports` | siège | Localités, campagnes, publications, signalements |
+| `GET /social/connect`, `GET /social/callback`, `GET/DELETE /social/accounts`, `PUT /posts/:id/media`, `POST /posts/:id/publish` | communication | Connexion Facebook/Instagram, publication réelle et programmée |
 | `POST /public/reports` | public | Signalement du site, numéro de suivi `SIG-xxxx`, limité à 10 par heure et par connexion |
 
 `npm run api:test` lance 30 vérifications de bout en bout (idempotence, rôles, versions, signalements) sur une base PostgreSQL en mémoire.

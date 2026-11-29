@@ -58,6 +58,10 @@ create table if not exists public.campaigns (id text primary key, data jsonb not
 create table if not exists public.posts (id text primary key, data jsonb not null, updated_at text not null);
 -- Relais communautaires : chef, présidents d'associations… par localité (numéro WhatsApp).
 create table if not exists public.contacts (id text primary key, data jsonb not null, updated_at text not null);
+-- Page Facebook et compte Instagram de LEA, connectés par « Se connecter avec Facebook ». data.token : jeton de la page (jamais renvoyé au navigateur).
+create table if not exists public.social_accounts (id text primary key, data jsonb not null, updated_at text not null);
+-- Affiche ou vidéo de chaque publication, créée au siège et publiée par le serveur. token : adresse publique lue par Instagram.
+create table if not exists public.post_media (post_id text primary key, token text not null unique, mime text not null, bytes bytea not null, created_at text not null);
 create table if not exists public.activity (id text primary key, at text not null, who text not null, what text not null);
 create index if not exists activity_at on public.activity (at desc);
 
@@ -85,3 +89,5 @@ alter table public.posts enable row level security;
 alter table public.activity enable row level security;
 alter table public.reports enable row level security;
 alter table public.contacts enable row level security;
+alter table public.social_accounts enable row level security;
+alter table public.post_media enable row level security;
