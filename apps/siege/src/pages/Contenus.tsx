@@ -1,165 +1,205 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { CalendarCheck, Download, Send, ShieldCheck, TriangleAlert } from 'lucide-react';
-import { useSiege, SITE, MISSIONS, uid, PEOPLE, type Network, type Post } from '~/store';
+import { CalendarCheck, Download, ImagePlus, Send, ShieldCheck, Sparkles, TriangleAlert, UserCheck, X } from 'lucide-react';
+import { useSiege, uid, PEOPLE, type Network, type Post } from '~/store';
 import { received, download } from '~/lib';
+import { GOALS, PRESETS, buildCtx, risks as findRisks, type Content, type Goal, type Preset, type Theme } from '~/social/presets';
+import { THEMES, Visual } from '~/social/Visual';
+import { embeddedFonts } from '~/social/fonts';
 
-const NETS: Record<Network, { label: string; w: number; h: number }> = {
-  linkedin: { label: 'LinkedIn', w: 1200, h: 627 },
-  facebook: { label: 'Facebook', w: 1200, h: 630 },
-  instagram: { label: 'Instagram', w: 1080, h: 1080 },
+const NETS: Record<Network, { label: string; w: number; h: number; hint: string }> = {
+  linkedin: { label: 'LinkedIn', w: 1200, h: 627, hint: 'paysage 1200 × 627' },
+  facebook: { label: 'Facebook', w: 1200, h: 630, hint: 'paysage 1200 × 630' },
+  instagram: { label: 'Instagram', w: 1080, h: 1350, hint: 'portrait 4:5, 1080 × 1350' },
 };
 const STATUS: Record<Post['status'], [string, string]> = { brouillon: ['Brouillon', 'local'], a_valider: ['À valider', 'sent'], planifie: ['Planifié', 'valid'], publie: ['Publié', 'valid'] };
 
-/** Contour-like lines, drawn once: a nod to the topographic maps of the geologists. */
-function contours(w: number, h: number) {
-  const paths: string[] = [];
-  for (let k = 0; k < 9; k++) {
-    let d = '';
-    for (let x = -20; x <= w + 20; x += 40) {
-      const y = h * 0.15 + k * (h * 0.09) + Math.sin(x / 140 + k * 0.7) * 26 + Math.sin(x / 57 + k) * 9;
-      d += (x === -20 ? 'M' : 'L') + x + ' ' + y.toFixed(1) + ' ';
-    }
-    paths.push(d);
-  }
-  return paths;
-}
+const readImage = (f: File) => new Promise<string>((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result)); fr.readAsDataURL(f); });
+const toDataUrl = (src: string) => fetch(src).then((r) => r.blob()).then((b) => new Promise<string>((ok) => { const fr = new FileReader(); fr.onload = () => ok(String(fr.result)); fr.readAsDataURL(b); })).catch(() => '');
 
 export default function Contenus() {
   const points = useSiege((s) => s.points);
   const campaigns = useSiege((s) => s.campaigns);
   const posts = useSiege((s) => s.posts);
   const savePost = useSiege((s) => s.savePost);
-  const got = received(points);
-  const soil = got.filter((p) => p.kind === 'prelevement');
-  const mission = MISSIONS[0];
-  const done = mission.planned.filter((n) => soil.some((p) => Math.hypot(n[0] - p.position.easting, n[1] - p.position.northing) < 20)).length;
-  const pct = Math.round((done / mission.planned.length) * 100);
-  const villagesInformed = new Set(campaigns.flatMap((c) => c.recipients.filter((r) => r.sentAt).map((r) => r.locality))).size;
+  const ctx = useMemo(() => buildCtx(received(points), campaigns), [points, campaigns]);
+  const suggested = useMemo(() => PRESETS.map((p) => ({ p, why: p.trigger?.(ctx) })).filter((x): x is { p: Preset; why: string } => !!x.why), [ctx]);
 
-  // What the data says this week, turned into post ideas
-  const facts = useMemo(
-    () => [
-      { id: 'avancement', headline: 'Campagne de géochimie à Anta Mining', figure: `${pct} %`, sub: 'de la grille de prélèvement réalisée', caption: `La campagne de géochimie du permis d’${SITE.name} avance : ${pct} % de la grille est réalisée. Chaque échantillon est géolocalisé sur tablette et vérifié au siège le jour même.` },
-      { id: 'echantillons', headline: 'Une semaine de terrain', figure: `${soil.length}`, sub: 'échantillons de sol prélevés et tracés', caption: `${soil.length} échantillons de sol prélevés cette semaine par nos quatre équipes de géologues à ${SITE.name}. Du terrain au laboratoire, chaque sac garde sa référence et sa position.` },
-      { id: 'villages', headline: 'Informer avant de prospecter', figure: `${villagesInformed}`, sub: 'localités prévenues avant le passage des équipes', caption: `Avant chaque passage d’équipe, les responsables des localités voisines du permis sont prévenus par WhatsApp. Cette semaine, ${villagesInformed} localités ont été informées.` },
-      { id: 'zero-papier', headline: 'Le terrain passe au numérique', figure: '0', sub: 'fiche papier ressaisie au bureau', caption: 'Nos géologues remplissent désormais leurs fiches sur tablette, même sans réseau. Les données arrivent au siège sans ressaisie, avec moins d’erreurs.' },
-    ],
-    [pct, soil.length, villagesInformed],
-  );
-
-  const [net, setNet] = useState<Network>('linkedin');
-  const [fact, setFact] = useState(facts[0]);
-  const [headline, setHeadline] = useState(facts[0].headline);
-  const [figure, setFigure] = useState(facts[0].figure);
-  const [sub, setSub] = useState(facts[0].sub);
-  const [caption, setCaption] = useState(facts[0].caption + '\n\n#Exploration #Géologie #CôteDIvoire #LEA');
+  const [preset, setPreset] = useState<Preset>(suggested[0]?.p ?? PRESETS[0]);
+  const [net, setNet] = useState<Network>(preset.nets[0]);
+  const [theme, setTheme] = useState<Theme>(preset.theme);
+  const [c, setC] = useState<Content>(() => preset.fill(ctx).content);
+  const [caption, setCaption] = useState(() => withTags(preset, preset.fill(ctx).caption));
+  const [goal, setGoal] = useState<Goal | 'tous'>('tous');
   const [msg, setMsg] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [logo, setLogo] = useState({ dark: '', light: '' });
   const svgRef = useRef<SVGSVGElement>(null);
-  const [logo, setLogo] = useState<string>('');
+  const editor = useRef<HTMLDivElement>(null);
 
-  useEffect(() => {
-    fetch('/brand/lea-logo-dark.png').then((r) => r.blob()).then((b) => { const fr = new FileReader(); fr.onload = () => setLogo(String(fr.result)); fr.readAsDataURL(b); });
-  }, []);
+  useEffect(() => { Promise.all([toDataUrl('/brand/lea-logo-dark.png'), toDataUrl('/brand/lea-logo.png')]).then(([dark, light]) => setLogo({ dark, light })); embeddedFonts(); }, []);
 
-  const pick = (f: (typeof facts)[number]) => {
-    setFact(f);
-    setHeadline(f.headline);
-    setFigure(f.figure);
-    setSub(f.sub);
-    setCaption(f.caption + '\n\n#Exploration #Géologie #CôteDIvoire #LEA');
+  const pick = (p: Preset) => {
+    const f = p.fill(ctx);
+    setPreset(p);
+    setNet(p.nets[0]);
+    setTheme(p.theme);
+    setC({ ...f.content, photo: undefined });
+    setCaption(withTags(p, f.caption));
     setMsg(null);
+    editor.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
+  const set = (patch: Partial<Content>) => { setC((x) => ({ ...x, ...patch })); setMsg(null); };
 
-  // Confidentiality: never publish coordinates, sample numbers or names of staff
-  const risks = [
-    /\b\d{6}\b/.test(caption + headline) && 'Le texte contient un nombre à 6 chiffres : peut-être une coordonnée UTM.',
-    /ANT-[A-Z0-9]+-\d+/.test(caption) && 'Le texte contient une référence d’échantillon.',
-    /(Koffi|Yao|Traoré|N’Guessan)/.test(caption) && 'Le texte cite un géologue : demandez son accord.',
-    /(g\/t|ppm|ppb|teneur)/i.test(caption) && 'Le texte parle de teneurs : information réservée, à faire valider par la direction.',
-  ].filter(Boolean) as string[];
-
+  const allText = [c.tag, c.headline, c.figure, c.sub, c.body, c.author, c.role, ...(c.items ?? []).flatMap((i) => [i.k, i.v]), caption].filter(Boolean).join(' \n ');
+  const risks = findRisks(allText);
   const { w, h } = NETS[net];
-  const square = w === h;
-  const lines = useMemo(() => contours(w, h), [w, h]);
+  const layout = preset.layout;
 
   const exportPng = async () => {
-    const svg = svgRef.current;
-    if (!svg) return;
-    const xml = new XMLSerializer().serializeToString(svg);
-    const img = new Image();
-    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
-    await img.decode();
-    const c = document.createElement('canvas');
-    c.width = w;
-    c.height = h;
-    c.getContext('2d')!.drawImage(img, 0, 0, w, h);
-    c.toBlob((b) => b && download(`lea-${fact.id}-${net}.png`, b), 'image/png');
+    setBusy(true);
+    try {
+      const fontCss = await embeddedFonts();
+      const svg = svgRef.current!.cloneNode(true) as SVGSVGElement;
+      if (fontCss) {
+        const st = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+        st.textContent = fontCss;
+        svg.querySelector('defs')?.prepend(st);
+      }
+      svg.setAttribute('width', String(w));
+      svg.setAttribute('height', String(h));
+      const img = new Image();
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(svg));
+      await img.decode();
+      await new Promise((r) => setTimeout(r, 120)); // laisse le temps aux polices embarquées
+      const cv = document.createElement('canvas');
+      cv.width = w;
+      cv.height = h;
+      cv.getContext('2d')!.drawImage(img, 0, 0, w, h);
+      cv.toBlob((b) => b && download(`lea-${preset.id}-${net}.png`, b), 'image/png');
+    } finally { setBusy(false); }
   };
 
   const submit = (status: Post['status']) => {
-    savePost({ id: uid(), network: net, template: fact.id, headline, figure, caption, status, date: new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10) });
+    savePost({ id: uid(), network: net, template: preset.id, headline: c.headline, figure: c.figure ?? '', caption, status, date: new Date(Date.now() + 2 * 864e5).toISOString().slice(0, 10) });
     setMsg(status === 'a_valider' ? `Envoyé à ${PEOPLE.media} pour validation.` : 'Enregistré en brouillon.');
   };
+
+  const library = PRESETS.filter((p) => goal === 'tous' || p.goal === goal);
 
   return (
     <div className="page">
       <div className="head">
         <div>
           <h1>Contenus réseaux</h1>
-          <p>Les chiffres du terrain deviennent des publications, prêtes à valider par la communication.</p>
+          <p>Les données du terrain deviennent des publications soignées, prêtes à valider par la communication. On montre la méthode, jamais les teneurs ni les positions.</p>
         </div>
       </div>
 
-      <div className="grid" style={{ gridTemplateColumns: '300px 1fr', alignItems: 'start' }}>
-        <div className="card" style={{ padding: 8 }}>
-          <div className="tiny" style={{ padding: '8px 12px' }}>Ce que disent les données cette semaine</div>
-          {facts.map((f) => (
-            <div key={f.id} className={'list-item' + (fact.id === f.id ? ' on' : '')} onClick={() => pick(f)} style={{ alignItems: 'flex-start' }}>
-              <div style={{ fontSize: 22, fontWeight: 700, color: 'var(--lea)', minWidth: 58 }}>{f.figure}</div>
-              <div>
-                <div style={{ fontWeight: 600 }}>{f.headline}</div>
-                <div className="tiny">{f.sub}</div>
-              </div>
+      {suggested.length ? (
+        <div className="card" style={{ marginBottom: 16 }}>
+          <div className="row" style={{ gap: 8, marginBottom: 12 }}><Sparkles size={18} color="var(--lea)" /><h2 style={{ margin: 0 }}>Suggérés par les données</h2><span className="tiny">ce qui s’est passé sur le terrain et mérite un post</span></div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(230px, 1fr))', gap: 12 }}>
+            {suggested.map(({ p, why }) => (
+              <button key={p.id} onClick={() => pick(p)} className="sx-sugg" style={{ borderColor: preset.id === p.id ? 'var(--lea)' : undefined }}>
+                <span className="sx-dot" style={{ background: GOALS[p.goal].color }} />
+                <b>{p.label}</b>
+                <span className="tiny">{why}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
+
+      <div ref={editor} className="card" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.35fr) minmax(300px, 1fr)', gap: 24, scrollMarginTop: 16 }}>
+        <div>
+          <div className="row between" style={{ marginBottom: 12, flexWrap: 'wrap', gap: 10 }}>
+            <div className="seg">{(Object.keys(NETS) as Network[]).map((n) => <button key={n} className={net === n ? 'on' : ''} onClick={() => setNet(n)}>{NETS[n].label}{preset.nets[0] === n ? ' ★' : ''}</button>)}</div>
+            <div className="row" style={{ gap: 6 }}>
+              {(Object.keys(THEMES) as Theme[]).map((t) => (
+                <button key={t} title={THEMES[t].label} aria-label={THEMES[t].label} onClick={() => setTheme(t)} className="sx-swatch" style={{ background: `linear-gradient(135deg, ${THEMES[t].bg1}, ${THEMES[t].bg2})`, outline: theme === t ? '3px solid var(--lea)' : undefined }}>
+                  <span style={{ background: THEMES[t].accent }} />
+                </button>
+              ))}
             </div>
-          ))}
+          </div>
+          <div style={{ maxWidth: net === 'instagram' ? 460 : '100%', margin: '0 auto' }}>
+            <Visual ref={svgRef} layout={layout} theme={theme} w={w} h={h} c={c} logo={logo} />
+          </div>
+          <div className="row between" style={{ marginTop: 10 }}>
+            <span className="tiny">{NETS[net].label} · {NETS[net].hint} · thème {THEMES[theme].label}</span>
+            <button className="btn primary sm" onClick={exportPng} disabled={busy}><Download size={15} /> {busy ? 'Préparation…' : 'Télécharger le PNG'}</button>
+          </div>
         </div>
 
-        <div className="card" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.2fr) minmax(280px, 1fr)', gap: 20 }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           <div>
-            <div className="row between" style={{ marginBottom: 10 }}>
-              <div className="seg">{(Object.keys(NETS) as Network[]).map((n) => <button key={n} className={net === n ? 'on' : ''} onClick={() => setNet(n)}>{NETS[n].label}</button>)}</div>
-              <button className="btn ghost sm" onClick={exportPng}><Download size={15} /> Image PNG</button>
-            </div>
-            <svg ref={svgRef} xmlns="http://www.w3.org/2000/svg" viewBox={`0 0 ${w} ${h}`} width="100%" style={{ borderRadius: 8, display: 'block', boxShadow: 'var(--shadow)' }}>
-              <defs>
-                <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#075697" /><stop offset="1" stopColor="#042f55" /></linearGradient>
-              </defs>
-              <rect width={w} height={h} fill="url(#bg)" />
-              {lines.map((d, i) => <path key={i} d={d} fill="none" stroke="#ffffff" strokeOpacity={0.07 + (i % 3) * 0.03} strokeWidth={2} />)}
-              <rect x={0} y={h - 10} width={w} height={10} fill="#FFC800" />
-              <text x={70} y={square ? 150 : 120} fill="#ffffff" fillOpacity={0.8} fontFamily="Kumbh Sans, sans-serif" fontSize={30} fontWeight={600}>{`Permis ${SITE.name}`}</text>
-              <text x={66} y={square ? 520 : 360} fill="#ffffff" fontFamily="Kumbh Sans, sans-serif" fontWeight={700} fontSize={square ? 260 : 210} letterSpacing={-6}>{figure}</text>
-              <text x={70} y={square ? 610 : 430} fill="#ffffff" fontFamily="Kumbh Sans, sans-serif" fontSize={square ? 46 : 40} fontWeight={500}>{sub}</text>
-              <text x={70} y={square ? 750 : 520} fill="#FFC800" fontFamily="Krona One, sans-serif" fontSize={square ? 40 : 30}>{headline}</text>
-              {logo ? <image href={logo} x={w - (square ? 290 : 280) - 50} y={h - (square ? 230 : 210)} width={square ? 290 : 260} height={(square ? 290 : 260) * 0.61} /> : null}
-            </svg>
-            <div className="tiny" style={{ marginTop: 6 }}>{w} × {h} px, format conseillé pour {NETS[net].label}.</div>
+            <div className="row" style={{ gap: 8 }}><span className="sx-goal" style={{ background: GOALS[preset.goal].color }}>{GOALS[preset.goal].label}</span><b style={{ fontSize: 18 }}>{preset.label}</b></div>
+            <div className="tiny" style={{ marginTop: 4 }}>{preset.why}</div>
           </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-            <div className="field"><label htmlFor="hl">Titre</label><input id="hl" className="input" value={headline} onChange={(e) => setHeadline(e.target.value)} /></div>
+          <Field label="Pastille" value={c.tag} onChange={(v) => set({ tag: v })} />
+          <Field label={layout === 'citation' ? 'Citation' : layout === 'question' ? 'Question' : 'Titre'} value={c.headline} onChange={(v) => set({ headline: v })} area={layout === 'citation' || layout === 'question'} />
+          {['chiffre', 'grille', 'photo'].includes(layout) ? (
             <div className="row" style={{ gap: 10 }}>
-              <div className="field" style={{ width: 110 }}><label htmlFor="fg">Chiffre</label><input id="fg" className="input" value={figure} onChange={(e) => setFigure(e.target.value)} /></div>
-              <div className="field" style={{ flex: 1 }}><label htmlFor="sb">Légende du chiffre</label><input id="sb" className="input" value={sub} onChange={(e) => setSub(e.target.value)} /></div>
+              <div style={{ width: 120 }}><Field label="Chiffre" value={c.figure ?? ''} onChange={(v) => set({ figure: v })} /></div>
+              <div style={{ flex: 1 }}><Field label="Légende" value={c.sub ?? ''} onChange={(v) => set({ sub: v })} /></div>
             </div>
-            <div className="field"><label htmlFor="cp">Texte de la publication</label><textarea id="cp" className="input" rows={7} value={caption} onChange={(e) => setCaption(e.target.value)} /></div>
-            {risks.length ? risks.map((r) => <div key={r} className="notice warn"><TriangleAlert size={18} /> <span>{r}</span></div>) : <div className="notice ok"><ShieldCheck size={18} /> <span>Aucune donnée sensible : pas de coordonnée, de référence ni de teneur.</span></div>}
-            {msg ? <div className="notice ok">{msg}</div> : null}
-            <div className="row" style={{ justifyContent: 'flex-end' }}>
-              <button className="btn ghost" onClick={() => submit('brouillon')}>Garder en brouillon</button>
-              <button className="btn primary" disabled={risks.length > 0} onClick={() => submit('a_valider')}><Send size={16} /> Envoyer en validation</button>
+          ) : null}
+          {['fiche', 'question'].includes(layout) ? <Field label="Texte" value={c.body ?? ''} onChange={(v) => set({ body: v })} area /> : null}
+          {layout === 'citation' ? (
+            <div className="row" style={{ gap: 10 }}>
+              <div style={{ flex: 1 }}><Field label="Nom" value={c.author ?? ''} onChange={(v) => set({ author: v })} /></div>
+              <div style={{ flex: 1.4 }}><Field label="Fonction" value={c.role ?? ''} onChange={(v) => set({ role: v })} /></div>
             </div>
+          ) : null}
+          {c.items && ['mosaique', 'fiche'].includes(layout) ? (
+            <div className="field">
+              <label>{layout === 'mosaique' ? 'Chiffres (le premier est mis en avant)' : 'Caractéristiques'}</label>
+              {c.items.map((it, i) => (
+                <div key={i} className="row" style={{ gap: 6, marginBottom: 6 }}>
+                  <input className="input" style={{ width: layout === 'mosaique' ? 100 : 130 }} value={layout === 'mosaique' ? it.v : it.k} onChange={(e) => set({ items: c.items!.map((x, j) => (j === i ? (layout === 'mosaique' ? { ...x, v: e.target.value } : { ...x, k: e.target.value }) : x)) })} />
+                  <input className="input" style={{ flex: 1 }} value={layout === 'mosaique' ? it.k : it.v} onChange={(e) => set({ items: c.items!.map((x, j) => (j === i ? (layout === 'mosaique' ? { ...x, k: e.target.value } : { ...x, v: e.target.value }) : x)) })} />
+                </div>
+              ))}
+            </div>
+          ) : null}
+          {layout === 'etapes' && c.steps ? (
+            <div className="field"><label>Étape en cours</label><div className="seg" style={{ flexWrap: 'wrap' }}>{c.steps.map((s, i) => <button key={s} className={c.active === i ? 'on' : ''} onClick={() => set({ active: i })}>{s}</button>)}</div></div>
+          ) : null}
+          {['photo', 'citation'].includes(layout) ? (
+            <div className="row" style={{ gap: 8 }}>
+              <label className="btn ghost sm" style={{ cursor: 'pointer' }}><ImagePlus size={15} /> {c.photo ? 'Changer la photo' : 'Ajouter une photo'}<input type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) set({ photo: await readImage(f) }); }} /></label>
+              {c.photo ? <button className="btn ghost sm" onClick={() => set({ photo: undefined })}><X size={15} /> Retirer</button> : null}
+            </div>
+          ) : null}
+          <Field label="Texte de la publication" value={caption} onChange={setCaption} area rows={7} />
+          {preset.approval ? <div className="notice"><UserCheck size={18} /> <span>{preset.approval} avant publication.</span></div> : null}
+          {risks.length ? risks.map((r) => <div key={r} className="notice warn"><TriangleAlert size={18} /> <span>{r}</span></div>) : <div className="notice ok"><ShieldCheck size={18} /> <span>Aucune donnée sensible : pas de coordonnée, de référence, de nom ni de teneur.</span></div>}
+          {msg ? <div className="notice ok">{msg}</div> : null}
+          <div className="row" style={{ justifyContent: 'flex-end', marginTop: 'auto' }}>
+            <button className="btn ghost" onClick={() => submit('brouillon')}>Garder en brouillon</button>
+            <button className="btn primary" disabled={risks.length > 0} onClick={() => submit('a_valider')}><Send size={16} /> Envoyer en validation</button>
           </div>
+        </div>
+      </div>
+
+      <div className="card" style={{ marginTop: 16 }}>
+        <div className="row between" style={{ flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+          <div><h2 style={{ margin: 0 }}>Bibliothèque de modèles</h2><div className="tiny">{PRESETS.length} modèles réutilisables, toujours remplis avec les chiffres du jour</div></div>
+          <div className="seg">
+            <button className={goal === 'tous' ? 'on' : ''} onClick={() => setGoal('tous')}>Tous</button>
+            {(Object.keys(GOALS) as Goal[]).map((g) => <button key={g} className={goal === g ? 'on' : ''} onClick={() => setGoal(g)}>{GOALS[g].label}</button>)}
+          </div>
+        </div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(190px, 1fr))', gap: 16 }}>
+          {library.map((p) => (
+            <button key={p.id} className="sx-tpl" onClick={() => pick(p)} style={{ outline: preset.id === p.id ? '3px solid var(--lea)' : undefined }}>
+              <Visual layout={p.layout} theme={p.theme} w={1080} h={1350} c={p.fill(ctx).content} logo={logo} />
+              <div style={{ padding: '10px 4px 2px', textAlign: 'left' }}>
+                <div className="row" style={{ gap: 6 }}><span className="sx-dot" style={{ background: GOALS[p.goal].color }} /><b style={{ fontSize: 15 }}>{p.label}</b></div>
+                <div className="tiny">{p.nets.map((n) => NETS[n].label).join(' · ')}</div>
+              </div>
+            </button>
+          ))}
         </div>
       </div>
 
@@ -180,6 +220,17 @@ export default function Contenus() {
           </tbody>
         </table>
       </div>
+    </div>
+  );
+}
+
+function withTags(p: Preset, caption: string) { return caption + '\n\n' + [...p.tags, '#LEA'].join(' '); }
+
+function Field({ label, value, onChange, area, rows = 3 }: { label: string; value: string; onChange: (v: string) => void; area?: boolean; rows?: number }) {
+  return (
+    <div className="field">
+      <label>{label}</label>
+      {area ? <textarea className="input" rows={rows} value={value} onChange={(e) => onChange(e.target.value)} /> : <input className="input" value={value} onChange={(e) => onChange(e.target.value)} />}
     </div>
   );
 }
