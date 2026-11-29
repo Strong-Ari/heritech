@@ -12,7 +12,8 @@
 //   POST /api/v1/voice/translate | voice/speak                    (siège) message en langue locale (Djelia)
 //   GET  /api/v1/social/accounts | DELETE /social/accounts/:id       (siège) page Facebook et compte Instagram connectés
 //   GET  /api/v1/social/connect -> { url }  | GET /social/callback   connexion « Se connecter avec Facebook »
-//   PUT  /api/v1/posts/:id/media | POST /posts/:id/publish | DELETE /posts/:id   (siège) publication réelle
+//   PUT  /api/v1/posts/:id/media | POST /posts/:id/publish | DELETE /posts/:id   (siège) publication réelle (DELETE : aussi sur les réseaux)
+//   GET  /api/v1/posts/:id/engagement | POST /posts/:id/reply | POST /posts/:id/caption   interactions, réponses, texte
 //   GET  /api/v1/public/media/:jeton                                 média lu par Instagram
 //   POST /api/v1/public/reports        (public) signalement du site
 import { createServer } from 'node:http';
@@ -436,7 +437,15 @@ export function createApp(db, { fetchFn = fetch, env = process.env } = {}) {
       if (m('GET', /^\/api\/v1\/reports$/)) return send(200, await rows('select id, tracking_no as "trackingNo", village, reporter_name as name, reporter_phone as phone, message, status, created_at as "createdAt" from public.reports order by id desc'));
       if ((r = m('PUT', /^\/api\/v1\/campaigns\/([^/]+)$/))) return send(200, await saveDoc(user, 'campaigns', decodeURIComponent(r[1]), body, STAFF));
       if ((r = m('PUT', /^\/api\/v1\/posts\/([^/]+)$/))) return send(200, await saveDoc(user, 'posts', decodeURIComponent(r[1]), body, STAFF));
-      if ((r = m('DELETE', /^\/api\/v1\/posts\/([^/]+)$/))) return send(200, await removeDoc(user, 'posts', decodeURIComponent(r[1])));
+      if ((r = m('DELETE', /^\/api\/v1\/posts\/([^/]+)$/))) {
+        const pid = decodeURIComponent(r[1]);
+        const online = (await one('select data from public.posts where id = $1', [pid]))?.data?.published;
+        // En ligne quelque part : on la retire aussi des réseaux.
+        return send(200, online && Object.keys(online).length ? await social.deleteEverywhere(pid, user.name) : await removeDoc(user, 'posts', pid));
+      }
+      if ((r = m('GET', /^\/api\/v1\/posts\/([^/]+)\/engagement$/))) return send(200, await social.engagement(decodeURIComponent(r[1])));
+      if ((r = m('POST', /^\/api\/v1\/posts\/([^/]+)\/reply$/))) return send(200, await social.reply(decodeURIComponent(r[1]), body, user.name));
+      if ((r = m('POST', /^\/api\/v1\/posts\/([^/]+)\/caption$/))) return send(200, await social.editCaption(decodeURIComponent(r[1]), body, user.name));
       if ((r = m('PUT', /^\/api\/v1\/posts\/([^/]+)\/media$/))) return send(200, await social.saveMedia(decodeURIComponent(r[1]), body));
       if ((r = m('POST', /^\/api\/v1\/posts\/([^/]+)\/publish$/))) {
         allow(user, COMMS);

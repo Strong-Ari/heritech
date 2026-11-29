@@ -10,7 +10,7 @@
 // Le jeton de la page reste sur le serveur : il n'est jamais envoyé au navigateur.
 import { randomBytes, randomUUID } from 'node:crypto';
 
-const SCOPES = ['pages_show_list', 'pages_manage_posts', 'pages_read_engagement', 'business_management', 'instagram_basic', 'instagram_content_publish'];
+const SCOPES = ['pages_show_list', 'pages_manage_posts', 'pages_read_engagement', 'pages_manage_engagement', 'business_management', 'instagram_basic', 'instagram_content_publish', 'instagram_manage_comments'];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export function createSocial({ db, env, fetchFn, log, now, fail }) {
@@ -118,7 +118,8 @@ export function createSocial({ db, env, fetchFn, log, now, fail }) {
     const ext = media.mime.split('/')[1].replace('jpeg', 'jpg');
     const j = await postForm(`${base}/${acc.pageId}/${video ? 'videos' : 'photos'}`, { access_token: acc.token, [video ? 'description' : 'message']: post.caption }, { ...media, name: `lea.${ext}` });
     const id = j.post_id ?? j.id;
-    return video ? `https://www.facebook.com/${acc.pageId}/videos/${j.id}` : `https://www.facebook.com/${id}`;
+    // objectId : ce qui sert ensuite à lire les commentaires, modifier ou supprimer (la vidéo, ou le post de la photo).
+    return video ? { link: `https://www.facebook.com/${acc.pageId}/videos/${j.id}`, objectId: j.id, video: true } : { link: `https://www.facebook.com/${id}`, objectId: id };
   }
 
   async function toInstagram(acc, post, media, mediaToken) {
@@ -136,7 +137,187 @@ export function createSocial({ db, env, fetchFn, log, now, fail }) {
     }
     const p = await postForm(`${graph()}/${acc.igId}/media_publish`, { access_token: acc.token, creation_id: c.id });
     const link = await getJson(`${graph()}/${p.id}?${new URLSearchParams({ fields: 'permalink', access_token: acc.token })}`).catch(() => ({}));
-    return link.permalink ?? 'https://www.instagram.com/';
+    return { link: link.permalink ?? 'https://www.instagram.com/', objectId: p.id, video };
+  }
+
+
+  // ───── après la publication : interactions, commentaires, modification, suppression ─────
+  /** Appel à l'API Graph qui ne lève pas d'erreur : { ok, j, gone } (gone : l'objet n'existe plus chez Meta). */
+  const graphCall = async (path, { method = 'GET', params = {}, token }) => {
+    const q = new URLSearchParams({ ...params, access_token: token });
+    const url = method === 'GET' ? `${graph()}/${path}?${q}` : `${graph()}/${path}`;
+    let r;
+    try {
+      r = await fetchFn(url, method === 'GET' ? {} : { method, body: q });
+    } catch {
+      return { ok: false, j: { error: { message: 'Meta injoignable' } } };
+    }
+    const j = await r.json().catch(() => ({}));
+    const e = j?.error;
+    const gone = Boolean(e && (e.error_subcode === 33 || e.code === 100) && /does not exist|n’existe pas|n'existe pas|cannot be loaded|Unsupported (get|delete|post) request/i.test(e.message ?? ''));
+    return { ok: r.ok && !e, j, gone, error: e?.error_user_msg ?? e?.message };
+  };
+
+  /** Identifiant chez Meta d'une publication faite avant qu'on le garde (retrouvé à partir du lien). */
+  async function objectIdOf(acc, pub) {
+    if (pub.objectId) return pub.objectId;
+    if (acc.network === 'facebook') return /\/videos\/(\d+)/.exec(pub.link ?? '')?.[1] ?? /facebook\.com\/(\d+_\d+)/.exec(pub.link ?? '')?.[1] ?? null;
+    const list = await graphCall(`${acc.igId}/media`, { params: { fields: 'id,permalink', limit: '50' }, token: acc.token });
+    if (!list.ok) return null;
+    return list.j.data?.find((m) => m.permalink && pub.link && m.permalink.replace(/\/$/, '') === pub.link.replace(/\/$/, ''))?.id ?? 'introuvable';
+  }
+
+  const postData = async (postId) => (await one('select data from public.posts where id = $1', [postId]))?.data;
+  const savePost = (p) => db.query('update public.posts set data = $1::jsonb, updated_at = $2 where id = $3', [JSON.stringify(p), now(), p.id]);
+  const dropPost = async (postId) => {
+    await db.query('delete from public.posts where id = $1', [postId]);
+    await db.query('delete from public.post_media where post_id = $1', [postId]);
+  };
+  /** « N'existe plus » n'est cru que si le compte lui-même répond bien (sinon c'est un problème d'accès, pas une suppression). */
+  const accountReadable = async (acc) => (await graphCall(acc.network === 'facebook' ? acc.pageId : acc.igId, { params: { fields: 'id' }, token: acc.token })).ok;
+
+  /** Le post n'existe plus sur un réseau : on l'oublie pour ce compte ; plus aucun réseau : on l'efface d'ici. */
+  async function forget(post, accId) {
+    const published = { ...(post.published ?? {}) };
+    delete published[accId];
+    const accounts = (post.accounts ?? []).filter((a) => a !== accId);
+    if (!accounts.length || !Object.keys(published).length) {
+      await dropPost(post.id);
+      return null;
+    }
+    const next = { ...post, accounts, published };
+    await savePost(next);
+    return next;
+  }
+
+  const fbComment = (c) => ({ id: c.id, author: c.from?.name ?? 'Quelqu’un', text: c.message ?? '', at: c.created_time, likes: c.like_count ?? 0, replies: (c.comments?.data ?? []).map(fbComment) });
+  const igComment = (c) => ({ id: c.id, author: c.username ? '@' + c.username : 'Quelqu’un', text: c.text ?? '', at: c.timestamp, likes: c.like_count ?? 0, replies: (c.replies?.data ?? []).map(igComment) });
+
+  /** Interactions d'une publication en ligne, réseau par réseau. Efface d'ici ce qui a été supprimé chez Meta. */
+  async function engagement(postId) {
+    let post = await postData(postId);
+    if (!post) fail(404, 'Publication introuvable');
+    const out = {};
+    for (const [accId, pub] of Object.entries(post.published ?? {})) {
+      const acc = await account(accId);
+      if (!acc) {
+        out[accId] = { error: 'Compte déconnecté' };
+        continue;
+      }
+      const oid = await objectIdOf(acc, pub);
+      if (oid === 'introuvable' && (await accountReadable(acc))) {
+        post = await forget(post, accId);
+        out[accId] = { deleted: true };
+        if (!post) return { deleted: true, accounts: out };
+        continue;
+      }
+      if (!oid || oid === 'introuvable') {
+        out[accId] = { error: 'Publication introuvable chez Meta' };
+        continue;
+      }
+      if (!pub.objectId) {
+        post = { ...post, published: { ...post.published, [accId]: { ...pub, objectId: oid } } };
+        await savePost(post);
+      }
+      if (acc.network === 'facebook') {
+        const head = await graphCall(oid, { params: { fields: 'id' }, token: acc.token });
+        if (head.gone && (await accountReadable(acc))) {
+          post = await forget(post, accId);
+          out[accId] = { deleted: true };
+          if (!post) return { deleted: true, accounts: out };
+          continue;
+        }
+        const [re, co] = await Promise.all([
+          graphCall(`${oid}/reactions`, { params: { summary: 'total_count', limit: '0' }, token: acc.token }),
+          graphCall(`${oid}/comments`, { params: { fields: 'id,from{name},message,created_time,like_count,comments{id,from{name},message,created_time,like_count}', filter: 'toplevel', order: 'reverse_chronological', summary: 'true', limit: '50' }, token: acc.token }),
+        ]);
+        out[accId] = {
+          likes: re.j?.summary?.total_count ?? null,
+          commentsCount: co.j?.summary?.total_count ?? (co.j?.data?.length ?? null),
+          comments: (co.j?.data ?? []).map(fbComment),
+          error: !co.ok ? co.error : undefined,
+        };
+      } else {
+        const m = await graphCall(oid, { params: { fields: 'like_count,comments_count,permalink' }, token: acc.token });
+        if (m.gone && (await accountReadable(acc))) {
+          post = await forget(post, accId);
+          out[accId] = { deleted: true };
+          if (!post) return { deleted: true, accounts: out };
+          continue;
+        }
+        const co = await graphCall(`${oid}/comments`, { params: { fields: 'id,text,username,timestamp,like_count,replies{id,text,username,timestamp,like_count}', limit: '50' }, token: acc.token });
+        out[accId] = { likes: m.j?.like_count ?? null, commentsCount: m.j?.comments_count ?? null, comments: (co.j?.data ?? []).map(igComment), error: !m.ok ? m.error : !co.ok ? co.error : undefined };
+      }
+    }
+    return { deleted: false, accounts: out, post };
+  }
+
+  /** Répond à un commentaire, sous la publication, au nom de la page (ou du compte Instagram). */
+  async function reply(postId, body, who) {
+    const post = await postData(postId);
+    if (!post) fail(404, 'Publication introuvable');
+    const acc = await account(String(body.accountId ?? ''));
+    if (!acc || !post.published?.[acc.id]) fail(404, 'Compte introuvable pour cette publication');
+    const text = String(body.message ?? '').trim();
+    if (text.length < 1 || text.length > 2000) fail(400, 'Écrivez la réponse');
+    const cid = String(body.commentId ?? '');
+    if (!/^[\w-]+$/.test(cid)) fail(400, 'Commentaire inconnu');
+    const r = acc.network === 'facebook'
+      ? await graphCall(`${cid}/comments`, { method: 'POST', params: { message: text }, token: acc.token })
+      : await graphCall(`${cid}/replies`, { method: 'POST', params: { message: text }, token: acc.token });
+    if (!r.ok) fail(502, `${acc.network === 'facebook' ? 'Facebook' : 'Instagram'} : ${r.error ?? 'réponse refusée'}`);
+    await log(who, `Réponse à un commentaire sur ${acc.network === 'facebook' ? 'Facebook' : 'Instagram'}`);
+    return { ok: true, id: r.j.id };
+  }
+
+  /** Modifie le texte d'une publication en ligne. Instagram ne permet pas de changer la légende par l'API. */
+  async function editCaption(postId, body, who) {
+    const post = await postData(postId);
+    if (!post) fail(404, 'Publication introuvable');
+    const caption = String(body.caption ?? '').trim();
+    if (caption.length < 1 || caption.length > 2200) fail(400, 'Le texte doit faire entre 1 et 2200 caractères');
+    const results = {};
+    for (const [accId, pub] of Object.entries(post.published ?? {})) {
+      const acc = await account(accId);
+      if (!acc) {
+        results[accId] = 'Compte déconnecté';
+        continue;
+      }
+      if (acc.network === 'instagram') {
+        results[accId] = 'Instagram ne permet pas de modifier le texte d’une publication depuis une autre application : modifiez-le dans l’application Instagram.';
+        continue;
+      }
+      const oid = await objectIdOf(acc, pub);
+      const r = await graphCall(oid, { method: 'POST', params: pub.video || /\/videos\//.test(pub.link ?? '') ? { description: caption } : { message: caption }, token: acc.token });
+      results[accId] = r.ok ? 'ok' : r.error ?? 'refusé';
+    }
+    await savePost({ ...post, caption });
+    await log(who, `Texte modifié : « ${post.headline} »`);
+    return { caption, results };
+  }
+
+  /** Supprime la publication sur les réseaux, puis ici. */
+  async function deleteEverywhere(postId, who) {
+    const post = await postData(postId);
+    if (!post) fail(404, 'Publication introuvable');
+    const results = {};
+    for (const [accId, pub] of Object.entries(post.published ?? {})) {
+      const acc = await account(accId);
+      if (!acc) {
+        results[accId] = 'Compte déconnecté : supprimez-la directement sur le réseau';
+        continue;
+      }
+      const oid = await objectIdOf(acc, pub);
+      if (!oid || oid === 'introuvable') {
+        results[accId] = 'ok';
+        continue;
+      }
+      const r = await graphCall(oid, { method: 'DELETE', token: acc.token });
+      results[accId] = r.ok || r.gone ? 'ok' : `${acc.network === 'instagram' ? 'Instagram' : 'Facebook'} a refusé (${r.error ?? 'erreur'}) : supprimez-la dans l’application`;
+    }
+    await dropPost(postId);
+    await log(who, `Publication supprimée : « ${post.headline} »`);
+    return { ok: true, results };
   }
 
   const busy = new Set();
@@ -158,8 +339,8 @@ export function createSocial({ db, env, fetchFn, log, now, fail }) {
         const acc = await account(id);
         try {
           if (!acc) throw new Error('Compte déconnecté');
-          const link = acc.network === 'facebook' ? await toFacebook(acc, post, media) : await toInstagram(acc, post, media, m.token);
-          published[id] = { at: now(), link };
+          const out = acc.network === 'facebook' ? await toFacebook(acc, post, media) : await toInstagram(acc, post, media, m.token);
+          published[id] = { at: now(), ...out };
           await log(who, `Publiée sur ${acc.network === 'facebook' ? 'Facebook' : 'Instagram'} : « ${post.headline} »`);
         } catch (e) {
           errors[id] = e.message;
@@ -181,5 +362,5 @@ export function createSocial({ db, env, fetchFn, log, now, fail }) {
     return due.length;
   }
 
-  return { enabled, listAccounts, disconnect, connectUrl, callback, saveMedia, readMedia, publish, tick };
+  return { enabled, listAccounts, disconnect, connectUrl, callback, saveMedia, readMedia, publish, tick, engagement, reply, editCaption, deleteEverywhere };
 }

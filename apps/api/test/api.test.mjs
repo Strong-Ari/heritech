@@ -93,6 +93,7 @@ ok((await call('GET', '/villages', null, kouame)).body.length === 5, '5 villages
   // Fausse API Meta : connexion, page avec Instagram relié, publication photo/vidéo, préparation Instagram.
   const meta = [];
   let igPolls = 0;
+  const deletedOnMeta = [];
   const res = (j, status = 200) => ({ ok: status < 400, status, json: async () => j });
   const fake = async (url, o = {}) => {
     meta.push({ url, o });
@@ -104,7 +105,19 @@ ok((await call('GET', '/villages', null, kouame)).body.length === 5, '5 villages
     if (url.endsWith('/888/media')) return res({ id: 'cont1' });
     if (url.includes('/cont1?')) return res({ status_code: ++igPolls < 2 ? 'IN_PROGRESS' : 'FINISHED' });
     if (url.endsWith('/888/media_publish')) return res({ id: 'igm1' });
-    if (url.includes('/igm1?')) return res({ permalink: 'https://www.instagram.com/p/abc/' });
+    // Après la publication : interactions, réponses, modification, suppression.
+    const method = o.method ?? 'GET';
+    if (deletedOnMeta.some((x) => url.includes(`/${x}?`) || url.endsWith(`/${x}`))) return res({ error: { code: 100, error_subcode: 33, message: 'Unsupported get request. Object does not exist' } }, 400);
+    if (/\/(777|888)\?fields=id/.test(url)) return res({ id: 'ok' });
+    if (url.includes('/777_11/reactions')) return res({ data: [], summary: { total_count: 5 } });
+    if (url.includes('/777_11/comments')) return res({ data: [{ id: 'c1', from: { name: 'Awa K.' }, message: 'Bravo à l’équipe', created_time: '2026-11-29T20:10:00+0000', like_count: 2, comments: { data: [] } }], summary: { total_count: 1 } });
+    if (url.includes('/777_11?')) return res({ id: '777_11' });
+    if (url.endsWith('/777_11') && method === 'POST') return res({ success: true, body: o.body.get('message') });
+    if (url.includes('/igm1/comments')) return res({ data: [{ id: 'ic1', username: 'koffi', text: 'Super', timestamp: '2026-11-29T20:11:00+0000' }] });
+    if (url.includes('/igm1?')) return res({ permalink: 'https://www.instagram.com/p/abc/', like_count: 3, comments_count: 1 });
+    if (url.endsWith('/c1/comments') && method === 'POST') return res({ id: 'r1' });
+    if (url.endsWith('/ic1/replies') && method === 'POST') return res({ id: 'r2' });
+    if (method === 'DELETE') return res({ success: true });
     return res({ error: { message: 'inconnu' } }, 400);
   };
   const env = { META_APP_ID: 'app', META_APP_SECRET: 'secret', PUBLIC_URL: 'https://api.lea.test', SIEGE_URL: 'https://siege.lea.test', SOCIAL_POLL_MS: '1' };
@@ -173,6 +186,26 @@ ok((await call('GET', '/villages', null, kouame)).body.length === 5, '5 villages
   const p3 = (await req('GET', '/posts', null, tk)).body.find((p) => p.id === 'p-3');
   ok(p3.status === 'planifie' && p3.published['fb-777'] && p3.errors['ig-999'] === 'Compte déconnecté' && p3.failedAt, 'un compte en échec n’empêche pas les autres');
   ok((await app.social.tick()) === 0, 'après une erreur : pas de nouvel essai automatique');
+
+  // Interactions, réponses, modification du texte, suppression.
+  let eg = (await req('GET', '/posts/p-1/engagement', null, tk)).body;
+  ok(eg.accounts['fb-777'].likes === 5 && eg.accounts['fb-777'].comments[0].author === 'Awa K.' && eg.accounts['ig-888'].likes === 3 && eg.accounts['ig-888'].comments[0].author === '@koffi', 'interactions et commentaires lus sur Facebook et Instagram');
+  ok((await req('POST', '/posts/p-1/reply', { accountId: 'fb-777', commentId: 'c1', message: 'Merci !' }, tk)).body.id === 'r1', 'réponse à un commentaire Facebook');
+  ok((await req('POST', '/posts/p-1/reply', { accountId: 'ig-888', commentId: 'ic1', message: 'Merci !' }, tk)).body.id === 'r2' && meta.some((c) => c.url.endsWith('/ic1/replies')), 'réponse à un commentaire Instagram');
+  ok((await req('POST', '/posts/p-1/reply', { accountId: 'fb-777', commentId: 'c1', message: '' }, tk)).status === 400, 'réponse vide refusée');
+  const ed = (await req('POST', '/posts/p-1/caption', { caption: 'Nouveau texte' }, tk)).body;
+  ok(ed.results['fb-777'] === 'ok' && /Instagram/.test(ed.results['ig-888']) && meta.some((c) => c.url.endsWith('/777_11') && c.o.method === 'POST' && c.o.body.get('message') === 'Nouveau texte'), 'texte modifié sur Facebook ; Instagram : message clair');
+  ok((await req('GET', '/posts', null, tk)).body.find((p) => p.id === 'p-1').caption === 'Nouveau texte', 'nouveau texte gardé au siège');
+  deletedOnMeta.push('igm1');
+  eg = (await req('GET', '/posts/p-1/engagement', null, tk)).body;
+  const p1 = (await req('GET', '/posts', null, tk)).body.find((p) => p.id === 'p-1');
+  ok(eg.accounts['ig-888'].deleted && p1 && p1.accounts.length === 1 && !p1.published['ig-888'], 'supprimée sur Instagram : retirée d’ici pour Instagram seulement');
+  deletedOnMeta.push('777_11');
+  eg = (await req('GET', '/posts/p-1/engagement', null, tk)).body;
+  ok(eg.deleted && !(await req('GET', '/posts', null, tk)).body.some((p) => p.id === 'p-1'), 'supprimée sur tous les réseaux : disparaît du siège');
+  const before2 = meta.length;
+  const del = (await req('DELETE', '/posts/p-2', null, tk)).body;
+  ok(del.results['fb-777'] === 'ok' && meta.slice(before2).some((c) => c.url.endsWith('/v1') && c.o.method === 'DELETE') && !(await req('GET', '/posts', null, tk)).body.some((p) => p.id === 'p-2'), 'supprimer : retirée de Facebook et du siège');
 
   ok((await req('DELETE', '/social/accounts/fb-777', null, tk)).status === 200 && (await req('GET', '/social/accounts', null, tk)).body.accounts.length === 0, 'déconnecter la page retire aussi Instagram');
   app.close();
