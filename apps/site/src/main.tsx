@@ -5,6 +5,7 @@ import './styles.css';
 import { Footer, Header } from '~/components/Chrome';
 import Home from '~/pages/Home';
 import Visite from '~/pages/Visite';
+import Visiter from '~/pages/Visiter';
 import Communautes from '~/pages/Communautes';
 
 function ScrollTop() {
@@ -31,6 +32,7 @@ createRoot(document.getElementById('root')!).render(
       <ScrollTop />
       <Routes>
         <Route path="/" element={<Layout><Home /></Layout>} />
+        <Route path="/visiter" element={<Layout footer={false}><Visiter /></Layout>} />
         <Route path="/visite" element={<Layout footer={false}><Visite /></Layout>} />
         <Route path="/communautes" element={<Layout><Communautes /></Layout>} />
       </Routes>

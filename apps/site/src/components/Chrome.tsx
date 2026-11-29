@@ -1,7 +1,5 @@
 import { Link, NavLink } from 'react-router-dom';
 
-export const SIEGE_URL = import.meta.env.VITE_SIEGE_URL ?? 'http://localhost:5173';
-
 export function Header() {
   return (
     <header className="top">
@@ -9,9 +7,8 @@ export function Header() {
         <Link to="/" aria-label="Accueil"><img src="/brand/lea-logo-dark.png" alt="Lagune Exploration Afrique" /></Link>
         <nav>
           <NavLink to="/" end className="hide-sm">Le projet</NavLink>
-          <NavLink to="/visite">Visite 3D</NavLink>
+          <NavLink to="/visiter" className="btn light sm">Visiter</NavLink>
           <NavLink to="/communautes">Communautés</NavLink>
-          <a href={SIEGE_URL} className="btn line sm hide-sm">Espace siège</a>
         </nav>
       </div>
     </header>
@@ -29,9 +26,9 @@ export function Footer() {
           </div>
           <div>
             <b>Le projet</b>
+            <div><Link to="/visiter">Visiter un site</Link></div>
             <div><Link to="/visite">Visite 3D du permis</Link></div>
             <div><Link to="/communautes">Informations pour les villages</Link></div>
-            <div><a href={SIEGE_URL}>Espace siège</a></div>
           </div>
           <div>
             <b>Contact</b>

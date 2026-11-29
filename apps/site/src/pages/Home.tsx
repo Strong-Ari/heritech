@@ -25,7 +25,7 @@ export default function Home() {
               <h1>Explorer le sous-sol, <em>en toute transparence</em></h1>
               <p>Le projet Anta Mining vu du ciel, suivi au jour le jour par nos géologues, et partagé avec les villages qui l’entourent.</p>
               <div className="ctas">
-                <Link to="/visite" className="btn light"><Box size={19} /> Visiter le site en 3D</Link>
+                <Link to="/visiter" className="btn light"><Box size={19} /> Visiter</Link>
                 <Link to="/communautes" className="btn line">Informations pour les villages</Link>
               </div>
             </div>
