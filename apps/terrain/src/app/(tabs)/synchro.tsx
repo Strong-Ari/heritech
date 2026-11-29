@@ -71,7 +71,7 @@ export default function Synchro() {
           {!online ? (
             <View style={{ flexDirection: 'row', gap: space.m, alignItems: 'center' }}>
               <CloudOff size={20} color={pending.length ? color.paper : color.inkSoft} />
-              <Text style={{ fontFamily: font.body, fontSize: 17, color: pending.length ? 'rgba(255,255,255,0.85)' : color.inkSoft, flex: 1 }}>Les fiches sont en sécurité. Elles partiront seules dès que la tablette retrouve le réseau, au camp ou au village.</Text>
+              <Text style={{ fontFamily: font.body, fontSize: 17, color: pending.length ? 'rgba(255,255,255,0.85)' : color.inkSoft, flex: 1 }}>Les fiches sont en sécurité. Elles partiront seules dès que la tablette retrouve le réseau, au camp ou dans la localité.</Text>
             </View>
           ) : null}
         </View>

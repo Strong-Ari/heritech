@@ -113,10 +113,10 @@ const now = () => new Date().toISOString();
 const uid = () => Math.random().toString(36).slice(2, 10);
 
 const initialContacts: Contact[] = [
-  { id: 'k-1', locality: 'Kouassikro', title: 'Chef de village', name: 'Nanan Kouassi A.', whatsapp: '2250700000001', createdAt: '2026-11-10T09:00:00.000Z' },
+  { id: 'k-1', locality: 'Kouassikro', title: 'Chef de localité', name: 'Nanan Kouassi A.', whatsapp: '2250700000001', createdAt: '2026-11-10T09:00:00.000Z' },
   { id: 'k-2', locality: 'Kouassikro', title: 'Président de l’association des jeunes', name: 'M. Yao B.', whatsapp: '2250500000002', createdAt: '2026-11-10T09:05:00.000Z' },
   { id: 'k-3', locality: 'Abronamoué', title: 'Présidente de l’association des femmes', name: 'Mme Adjoua T.', whatsapp: '2250700000003', createdAt: '2026-11-11T10:00:00.000Z' },
-  { id: 'k-4', locality: 'N’Guessankro', title: 'Chef de village', name: 'Nanan N’Guessan K.', whatsapp: '2250700000004', createdAt: '2026-11-12T08:30:00.000Z' },
+  { id: 'k-4', locality: 'N’Guessankro', title: 'Chef de localité', name: 'Nanan N’Guessan K.', whatsapp: '2250700000004', createdAt: '2026-11-12T08:30:00.000Z' },
 ];
 
 const initialCampaigns: Campaign[] = [
@@ -128,7 +128,7 @@ const initialCampaigns: Campaign[] = [
     status: 'envoyee',
     createdAt: '2026-11-13T09:12:00.000Z',
     recipients: [
-      { contactId: 'k-1', name: 'Nanan Kouassi A.', title: 'Chef de village', locality: 'Kouassikro', whatsapp: '2250700000001', sentAt: '2026-11-13T09:14:00.000Z' },
+      { contactId: 'k-1', name: 'Nanan Kouassi A.', title: 'Chef de localité', locality: 'Kouassikro', whatsapp: '2250700000001', sentAt: '2026-11-13T09:14:00.000Z' },
       { contactId: 'k-2', name: 'M. Yao B.', title: 'Président de l’association des jeunes', locality: 'Kouassikro', whatsapp: '2250500000002', sentAt: '2026-11-13T09:15:00.000Z' },
     ],
   },

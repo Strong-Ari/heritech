@@ -11,7 +11,7 @@ export async function sendReport(r: { village: string; name: string; phone: stri
       body: JSON.stringify(r),
     });
   } catch {
-    throw new Error('Pas de réseau pour le moment. Votre texte est gardé : réessayez dans quelques minutes, ou appelez la ligne villages.');
+    throw new Error('Pas de réseau pour le moment. Votre texte est gardé : réessayez dans quelques minutes, ou appelez la ligne localités.');
   }
   const json = await res.json().catch(() => null);
   if (!res.ok) throw new Error(json?.error ?? 'Le signalement n’a pas pu être envoyé.');

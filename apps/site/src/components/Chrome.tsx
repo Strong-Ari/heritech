@@ -22,21 +22,21 @@ export function Footer() {
         <div className="cols">
           <div>
             <img src="/brand/lea-logo-dark.png" alt="Lagune Exploration Afrique" />
-            <p style={{ maxWidth: 360 }}>Exploration minière en Côte d’Ivoire. Le terrain, le siège et les villages voisins partagent la même information.</p>
+            <p style={{ maxWidth: 360 }}>Exploration minière en Côte d’Ivoire. Le terrain, le siège et les localités voisines partagent la même information.</p>
           </div>
           <div>
             <b>Le projet</b>
             <div><Link to="/visiter">Visiter un site</Link></div>
             <div><Link to="/visite">Visite 3D du permis</Link></div>
-            <div><Link to="/communautes">Informations pour les villages</Link></div>
+            <div><Link to="/communautes">Informations pour les localités</Link></div>
           </div>
           <div>
             <b>Contact</b>
             <div>Abidjan, Plateau</div>
-            <div>Ligne villages : 07 00 00 00 00</div>
+            <div>Ligne localités : 07 00 00 00 00</div>
           </div>
         </div>
-        <div className="legal">Prototype réalisé par l’équipe HeriTech (ESATIC) pour l’In’Tech Challenge 2026. Les chiffres, villages et personnes cités sont des données de démonstration.</div>
+        <div className="legal">Prototype réalisé par l’équipe HeriTech (ESATIC) pour l’In’Tech Challenge 2026. Les chiffres, localités et personnes cités sont des données de démonstration.</div>
       </div>
     </footer>
   );

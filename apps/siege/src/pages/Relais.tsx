@@ -5,7 +5,7 @@ import { useSiege, uid, now, VILLAGES, type Contact } from '~/store';
 import { formatPhone, normalizePhone, waLink } from '~/lib';
 
 export const TITLES = [
-  'Chef de village',
+  'Chef de localité',
   'Président de l’association des jeunes',
   'Présidente de l’association des femmes',
   'Président des agriculteurs',

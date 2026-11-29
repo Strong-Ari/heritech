@@ -330,7 +330,7 @@ export function createApp(db, { fetchFn = fetch, env = process.env } = {}) {
     if (recent.length >= 10) fail(429, 'Trop de signalements depuis cette connexion. Réessayez plus tard.');
     const village = String(body.village ?? '').trim();
     const message = String(body.message ?? '').trim();
-    if (village.length < 2 || village.length > 120) fail(400, 'Indiquez votre village');
+    if (village.length < 2 || village.length > 120) fail(400, 'Indiquez votre localité');
     if (message.length < 10 || message.length > 2000) fail(400, 'Décrivez le problème en quelques phrases');
     recent.push(Date.now());
     hits.set(ip, recent);
