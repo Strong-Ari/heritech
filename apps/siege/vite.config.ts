@@ -6,6 +6,8 @@ import path from 'node:path';
 // (LEA codes, business rules, UTM conversion, demo data) so all bricks share one truth.
 export default defineConfig({
   plugins: [react()],
+  // Les sources partagées viennent de apps/terrain, dont le tsconfig dépend d'expo (non installé au build web).
+  esbuild: { tsconfigRaw: '{}' },
   server: { port: 5173 },
   preview: { port: 4173 },
   resolve: {

@@ -17,7 +17,7 @@ export const geo = {
   stripped: { type: 'Feature', properties: { name: 'Zone décapée' }, geometry: { type: 'Polygon', coordinates: [stripped] } },
   lowland: { type: 'Feature', properties: { name: 'Bas-fond' }, geometry: { type: 'Polygon', coordinates: [lowland] } },
   grid: { type: 'FeatureCollection', features: MISSIONS[0].planned.map(([e, n]) => { const p = toLatLon(e, n); return { type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } }; }) },
-  samples: { type: 'FeatureCollection', features: samples.map((p) => ({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: [p.position.lon, p.position.lat] } })) },
+  samples: { type: 'FeatureCollection', features: samples.map((p) => ({ type: 'Feature', properties: { reference: p.reference, depthCm: p.soil?.depthCm ?? null, soilType: p.soil?.soilType ?? '', regolith: p.soil?.regolith ?? '', weightKg: p.soil?.weightKg ?? null, geologist: p.geologist, collectedAt: p.collectedAt }, geometry: { type: 'Point', coordinates: [p.position.lon, p.position.lat] } })) },
 } as const;
 
 const soil = points.filter((p) => p.kind === 'prelevement');

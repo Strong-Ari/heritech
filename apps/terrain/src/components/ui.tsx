@@ -84,7 +84,7 @@ export function FieldLabel({ fr, en, required, showEn = true }: { fr: string; en
   );
 }
 
-export function TextField({ value, onChangeText, placeholder, multiline, keyboardType, style }: { value: string; onChangeText: (v: string) => void; placeholder?: string; multiline?: boolean; keyboardType?: 'default' | 'numeric' | 'decimal-pad'; style?: StyleProp<TextStyle> }) {
+export function TextField({ value, onChangeText, placeholder, multiline, keyboardType, style, secure, autoCapitalize }: { value: string; onChangeText: (v: string) => void; placeholder?: string; multiline?: boolean; keyboardType?: 'default' | 'numeric' | 'decimal-pad'; style?: StyleProp<TextStyle>; secure?: boolean; autoCapitalize?: 'none' | 'sentences' }) {
   const [focus, setFocus] = React.useState(false);
   return (
     <TextInput
@@ -94,6 +94,9 @@ export function TextField({ value, onChangeText, placeholder, multiline, keyboar
       placeholderTextColor={color.inkMute}
       multiline={multiline}
       keyboardType={keyboardType}
+      secureTextEntry={secure}
+      autoCapitalize={autoCapitalize}
+      autoCorrect={secure || autoCapitalize === 'none' ? false : undefined}
       onFocus={() => setFocus(true)}
       onBlur={() => setFocus(false)}
       style={[

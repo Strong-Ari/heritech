@@ -9,9 +9,44 @@ import { Button, FieldLabel, Notice, Section, Stepper, T, TextField, Toggle } fr
 import { DEVICE_ID, useActiveMission, useApp } from '@/store/app';
 import { getApiKey, setApiKey, AI_MODEL } from '@/services/ai';
 import { ALL_LISTS } from '@/domain/codes';
+import { ApiError, apiLogin, getApiUrl, getSession, setApiUrl, setSession, type Session } from '@/services/api';
+import { useOnline } from '@/services/device';
+import { syncNow } from '@/services/sync';
 
 export default function Plus() {
-  const { user, site, settings, updateSettings, lock, resetDemo, points } = useApp();
+  const { user, site, settings, updateSettings, lock, resetDemo, points, setUser } = useApp();
+  const online = useOnline();
+  const [session, setSess] = useState<Session | null>(() => getSession());
+  const [server, setServer] = useState(getApiUrl());
+  const [login, setLogin] = useState('');
+  const [pass, setPass] = useState('');
+  const [authBusy, setAuthBusy] = useState(false);
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  const connect = async () => {
+    setAuthBusy(true);
+    setAuthError(null);
+    try {
+      setApiUrl(server);
+      const s = await apiLogin(login.trim(), pass);
+      if (s.user.role !== 'geologue') {
+        setSession(null);
+        throw new ApiError(403, 'Ce compte est réservé au siège. Utilisez un compte géologue.');
+      }
+      setSess(s);
+      setUser({ name: s.user.name, team: s.user.team ?? user.team, role: 'geologue' });
+      setPass('');
+      void syncNow(true);
+    } catch (e) {
+      setAuthError(e instanceof ApiError ? (e.status === 0 ? 'Serveur introuvable. Vérifiez l’adresse et le réseau.' : e.message) : 'Connexion impossible.');
+    } finally {
+      setAuthBusy(false);
+    }
+  };
+  const disconnect = () => {
+    setSession(null);
+    setSess(null);
+  };
   const mission = useActiveMission();
   const [key, setKey] = useState('');
   const [hasKey, setHasKey] = useState(false);
@@ -43,6 +78,30 @@ export default function Plus() {
           </View>
           <Button kind="night" style={L.compact ? { alignSelf: 'stretch', flexBasis: '100%' } : undefined} label="Verrouiller" icon={<Lock size={20} color={color.paper} />} onPress={() => { lock(); router.replace('/login'); }} />
         </View>
+
+        {/* Account at HQ: needed once, with network. After that the tablet syncs by itself. */}
+        <Section style={{ gap: space.m }}>
+          <Text style={{ fontFamily: font.display, fontSize: L.compact ? 16 : 18, color: color.lea }}>Compte du siège</Text>
+          {session ? (
+            <>
+              <Notice tone="ok" text={`Connectée en tant que ${session.user.name}${session.user.team ? `, équipe ${session.user.team}` : ''}. Serveur : ${getApiUrl()}`} />
+              <T kind="soft">Les fiches partent seules dès que la tablette retrouve le réseau. Sans réseau, tout reste sur la tablette.</T>
+              <Button kind="secondary" label="Déconnecter la tablette du siège" onPress={disconnect} />
+            </>
+          ) : (
+            <>
+              <T kind="soft">À faire une seule fois, avec du réseau. Ensuite la tablette se synchronise seule, et la saisie marche toujours sans réseau.</T>
+              <FieldLabel fr="Adresse du serveur du siège" showEn={false} />
+              <TextField value={server} onChangeText={setServer} placeholder="http://192.168.1.10:4000/api/v1" autoCapitalize="none" />
+              <FieldLabel fr="Identifiant" showEn={false} />
+              <TextField value={login} onChangeText={setLogin} placeholder="par exemple koffi" autoCapitalize="none" />
+              <FieldLabel fr="Mot de passe" showEn={false} />
+              <TextField value={pass} onChangeText={setPass} placeholder="Mot de passe" secure />
+              {authError ? <Notice tone="warn" text={authError} /> : null}
+              <Button label={online ? 'Connecter la tablette' : 'Pas de réseau ici'} loading={authBusy} disabled={authBusy || !online || !login || !pass} onPress={connect} />
+            </>
+          )}
+        </Section>
 
         {/* Tools */}
         <View style={{ flexDirection: L.compact ? 'column' : 'row', gap: L.compact ? space.m : space.l }}>

@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+<title>Visite virtuelle du site · HeriTech</title>
+<style>
+  :root { --night:#0b0d10; --lea:#075697; --yellow:#ffc800; --ink:#fff; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; overflow:hidden; background:#10151a; color:var(--ink); font-family: 'Figtree','Segoe UI',system-ui,sans-serif; -webkit-user-select:none; user-select:none; }
+  canvas#c { position:fixed; inset:0; width:100%; height:100%; display:block; touch-action:none; }
+  .top { position:fixed; left:16px; top:14px; display:flex; gap:10px; align-items:center; z-index:5; flex-wrap:wrap; }
+  .badge { background:rgba(11,13,16,.82); border:1px solid rgba(255,255,255,.14); border-radius:999px; padding:8px 14px; font-weight:700; font-size:14px; backdrop-filter:blur(8px); }
+  .badge.sim { background:var(--yellow); color:#0b0d10; border-color:var(--yellow); }
+  .stations { position:fixed; right:14px; top:14px; z-index:5; width:230px; background:rgba(11,13,16,.82); border:1px solid rgba(255,255,255,.14); border-radius:16px; padding:10px; backdrop-filter:blur(8px); }
+  .stations h3 { margin:2px 4px 8px; font-size:13px; letter-spacing:.06em; text-transform:uppercase; color:rgba(255,255,255,.65); }
+  .stations button { display:flex; gap:10px; align-items:center; width:100%; text-align:left; background:transparent; color:#fff; border:0; border-radius:10px; padding:8px 8px; font:inherit; font-size:14.5px; cursor:pointer; }
+  .stations button:hover, .stations button.on { background:rgba(255,255,255,.1); }
+  .stations button b { flex:none; width:24px; height:24px; border-radius:50%; background:var(--lea); display:grid; place-items:center; font-size:12px; }
+  .stations button.on b { background:var(--yellow); color:#0b0d10; }
+  .help { position:fixed; left:16px; bottom:16px; z-index:5; background:rgba(11,13,16,.82); border:1px solid rgba(255,255,255,.14); border-radius:14px; padding:10px 14px; font-size:13.5px; line-height:1.5; backdrop-filter:blur(8px); }
+  .help kbd { background:rgba(255,255,255,.16); border-radius:6px; padding:1px 7px; font-family:inherit; font-weight:700; }
+  .card { position:fixed; left:50%; bottom:22px; transform:translate(-50%,20px); width:min(640px,calc(100vw - 28px)); z-index:6; background:rgba(11,13,16,.9); border:1px solid rgba(255,255,255,.16); border-radius:18px; padding:16px 18px; backdrop-filter:blur(10px); opacity:0; pointer-events:none; transition:opacity .35s, transform .35s; }
+  .card.show { opacity:1; transform:translate(-50%,0); pointer-events:auto; }
+  .card .step { color:var(--yellow); font-weight:800; font-size:12.5px; letter-spacing:.08em; text-transform:uppercase; }
+  .card h2 { margin:4px 0 6px; font-size:21px; line-height:1.2; }
+  .card p { margin:0; font-size:16px; line-height:1.5; color:rgba(255,255,255,.9); }
+  .card .foot { margin-top:10px; font-size:12px; color:rgba(255,255,255,.5); }
+  .layers { display:grid; gap:6px; margin-top:10px; }
+  .layers div { display:flex; gap:10px; align-items:center; font-size:15px; }
+  .layers i { flex:none; width:22px; height:22px; border-radius:6px; border:1px solid rgba(255,255,255,.3); }
+  .btn { margin-top:12px; background:var(--yellow); color:#0b0d10; border:0; border-radius:999px; padding:11px 20px; font:inherit; font-weight:800; font-size:15px; cursor:pointer; }
+  .fiche { margin-top:12px; display:grid; grid-template-columns:auto 1fr; gap:4px 14px; background:rgba(255,255,255,.07); border-radius:12px; padding:12px 14px; font-size:14.5px; }
+  .fiche dt { color:rgba(255,255,255,.6); } .fiche dd { margin:0; font-weight:700; }
+  .cross { position:fixed; left:50%; top:50%; width:6px; height:6px; margin:-3px; border-radius:50%; background:rgba(255,255,255,.7); z-index:4; pointer-events:none; }
+  .load { position:fixed; inset:0; display:grid; place-items:center; background:#10151a; z-index:20; transition:opacity .6s; text-align:center; }
+  .load.hide { opacity:0; pointer-events:none; }
+  .load .box { max-width:420px; padding:24px; }
+  .load h1 { font-size:26px; margin:0 0 8px; } .load p { margin:0; color:rgba(255,255,255,.75); line-height:1.5; }
+  .stick { position:fixed; left:26px; bottom:26px; width:120px; height:120px; border-radius:50%; background:rgba(255,255,255,.08); border:2px solid rgba(255,255,255,.25); z-index:7; display:none; touch-action:none; }
+  .stick i { position:absolute; left:40px; top:40px; width:40px; height:40px; border-radius:50%; background:rgba(255,255,255,.45); }
+  @media (pointer:coarse) { .stick { display:block; } .help { display:none; } .stations { width:190px; } }
+  @media (max-width:720px) { .stations { top:auto; bottom:14px; right:14px; width:150px; } .stations h3 { display:none; } .stations button span { display:none; } .stations { display:flex; flex-wrap:wrap; gap:4px; width:auto; max-width:60vw; } .stations button { width:auto; padding:6px; } }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="cross"></div>
+<div class="top"><span class="badge">HeriTech · Visite du site</span></div>
+<div class="help"><b>Glissez</b> pour regarder autour · <b>cliquez sur le sol</b> pour y aller<br>ou marchez avec <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> / les flèches · <kbd>Maj</kbd> : courir</div>
+<div class="stick" id="stick"><i></i></div>
+<div class="load" id="load"><div class="box"><h1>Visite du site d'orpaillage</h1><p id="loadmsg">Construction du terrain…</p></div></div>
+
+<script type="importmap">{ "imports": { "three": "./lib/three/build/three.module.js", "three/addons/": "./lib/three/examples/jsm/" } }</script>
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+/* ───────── bruit et terrain ───────── */
+const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const vnoise = (x, y) => { const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy; const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy); const a = hash(ix, iy), b = hash(ix + 1, iy), c = hash(ix, iy + 1), d = hash(ix + 1, iy + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
+const fbm = (x, y) => vnoise(x, y) * 0.6 + vnoise(x * 2.1, y * 2.1) * 0.28 + vnoise(x * 4.3, y * 4.3) * 0.12;
+
+const PZ = -40, AX = 26, AZN = 18, AZS = 40, DEPTH = 8; // fosse : centre, rayons (pente douce côté entrée), profondeur
+const POND = { x: -46, z: -8, r: 9 };
+const pitD = (x, z) => Math.hypot(x / AX, (z - PZ) / (z > PZ ? AZS : AZN));
+const pitDepth = (x, z) => DEPTH * (1 - smooth(0.5, 1.0, pitD(x, z)));
+const pondDepth = (x, z) => 1.7 * (1 - smooth(0.3, 1.0, Math.hypot(x - POND.x, z - POND.z) / POND.r));
+function groundY(x, z) {
+  const d = pitD(x, z);
+  const rough = smooth(0.35, 1.0, d);
+  let y = (fbm(x * 0.02, z * 0.02) - 0.5) * 3.2 + (fbm(x * 0.09 + 9, z * 0.09) - 0.5) * 0.9 * rough;
+  y += -z * 0.012;                                   // le terrain monte doucement vers le fond
+  y -= pitDepth(x, z) + pondDepth(x, z);
+  y += 0.7 * Math.exp(-Math.pow((d - 1.07) / 0.1, 2)); // lèvre de la fosse
+  return y;
+}
+
+/* ───────── scène ───────── */
+const canvas = document.getElementById('c');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.95;
+const scene = new THREE.Scene();
+const HAZE = 0xcfe0e8;
+scene.fog = new THREE.Fog(HAZE, 60, 230);
+const camera = new THREE.PerspectiveCamera(68, 1, 0.1, 600);
+const resize = () => { renderer.setSize(innerWidth, innerHeight, false); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); };
+addEventListener('resize', resize); resize();
+
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.5;
+scene.add(new THREE.HemisphereLight(0xdcecff, 0x8b5a3c, 0.95));
+const sun = new THREE.DirectionalLight(0xfff0d2, 2.4); sun.position.set(70, 100, 50); scene.add(sun);
+
+// ciel : dégradé
+{
+  const g = new THREE.SphereGeometry(450, 24, 16); const col = []; const top = new THREE.Color(0x4f9be0), hor = new THREE.Color(HAZE), c = new THREE.Color();
+  const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const t = Math.pow(Math.max(0, p.getY(i) / 450), 0.6); c.copy(hor).lerp(top, t); col.push(c.r, c.g, c.b); }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  scene.add(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false })));
+}
+
+// terrain : couleurs par couche (terre rouge, graviers brun-orangé, roche altérée claire)
+const C = (h) => new THREE.Color(h);
+const cRed = C(0xa5432a), cRed2 = C(0x8f3a25), cGravel = C(0xc27a3e), cGravel2 = C(0xd9a15e), cSap = C(0xe6dcc0), cWet = C(0x7d6648), cTrack = C(0xc79b6b), cGrass = C(0x5d6e2e), cGrass2 = C(0x44582a);
+const SIZE = 280, SEG = 440;
+const tg = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG); tg.rotateX(-Math.PI / 2);
+{
+  const p = tg.attributes.position, col = new Float32Array(p.count * 3), c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), y = groundY(x, z); p.setY(i, y);
+    const dep = pitDepth(x, z) + (fbm(x * 0.35, z * 0.35) - 0.5) * 0.9; // profondeur sous la surface, avec des limites irrégulières
+    const n = vnoise(x * 0.8, z * 0.8);
+    if (dep < 0.7) {
+      c.copy(cRed).lerp(cRed2, n);
+      const dPit = pitD(x, z), dTr = Math.abs(x) < 2.6 && z > -2;
+      const gr = smooth(0.0, 1.0, (vnoise(x * 0.06 + 40, z * 0.06) - 0.42) * 4) * smooth(1.25, 2.0, dPit);
+      c.lerp(n > 0.5 ? cGrass : cGrass2, gr * 0.85);
+      if (dTr) c.lerp(cTrack, 0.75);
+      if (z > 18 && z < 62 && x < -4 && x > -34) c.copy(cRed).lerp(cRed2, 0.3); // zone décapée : sol nu
+    } else if (dep < 3.4) c.copy(cGravel).lerp(cGravel2, n * 0.8);
+    else if (dep < 6.6) c.copy(cSap).lerp(C(0xf3ead2), n * 0.5);
+    else c.copy(cWet);
+    col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+  }
+  tg.setAttribute('color', new THREE.BufferAttribute(col, 3)); tg.computeVertexNormals();
+}
+// grain de terre : donne du détail au sol quand on est près (les couleurs viennent des sommets)
+const grain = (() => {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 256; const x = cv.getContext('2d'); const id = x.createImageData(256, 256);
+  for (let i = 0; i < 256 * 256; i++) { const v = 165 + Math.random() * 90; id.data[i * 4] = id.data[i * 4 + 1] = id.data[i * 4 + 2] = v; id.data[i * 4 + 3] = 255; }
+  x.putImageData(id, 0, 0); const cv2 = document.createElement('canvas'); cv2.width = cv2.height = 256; const y = cv2.getContext('2d'); y.filter = 'blur(1.2px)'; y.drawImage(cv, 0, 0);
+  const t = new THREE.CanvasTexture(cv2); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(110, 110); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+})();
+scene.add(new THREE.Mesh(tg, new THREE.MeshStandardMaterial({ vertexColors: true, map: grain, roughness: 1, metalness: 0 })));
+
+// eau de la fosse et du bassin
+const water = new THREE.Mesh(new THREE.PlaneGeometry(70, 70), new THREE.MeshStandardMaterial({ color: 0x8a6c47, roughness: 0.22, metalness: 0.05, transparent: true, opacity: 0.88 }));
+water.rotation.x = -Math.PI / 2; water.position.set(0, -DEPTH + 0.55, PZ); scene.add(water);
+const WATER_Y = -DEPTH + 0.55;
+const pondW = new THREE.Mesh(new THREE.CircleGeometry(POND.r * 1.05, 32), new THREE.MeshStandardMaterial({ color: 0x9a8058, roughness: 0.2, transparent: true, opacity: 0.9 }));
+pondW.rotation.x = -Math.PI / 2; pondW.position.set(POND.x, groundY(POND.x + POND.r * 1.4, POND.z) - 0.55, POND.z); scene.add(pondW);
+
+// tas de déblais
+function heap(x, z, r, hgt, color, seed) {
+  const g = new THREE.ConeGeometry(r, hgt, 28, 9, true); const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const px = p.getX(i), py = p.getY(i), pz = p.getZ(i); const k = 1 + (vnoise(px * 0.5 + seed, pz * 0.5 + py * 0.4) - 0.5) * 0.45; p.setXYZ(i, px * k, py + (vnoise(px * 0.7, pz * 0.7 + seed) - 0.5) * 0.6, pz * k); }
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color, roughness: 1, flatShading: true }));
+  m.position.set(x, groundY(x, z) + hgt / 2 - 0.25, z); scene.add(m); return m;
+}
+[[-24, -64, 10, 4.2, 0xe2d6b8, 1], [10, -72, 8, 3.2, 0xd9c9a4, 2], [33, -56, 9, 3.8, 0xe6dcc0, 3], [-36, -36, 7, 3.0, 0xdacda8, 4], [-8, -74, 7, 2.6, 0xe9e0c6, 5]].forEach(([x, z, r, h, c, s]) => heap(x, z, r, h, c, s));
+heap(-16, 44, 7, 2.4, 0xa5432a, 6); // terre de surface mise de côté
+
+// arbres et arbustes (instances)
+{
+  const trunkG = new THREE.CylinderGeometry(0.22, 0.38, 1, 6), crownG = new THREE.IcosahedronGeometry(1, 1);
+  const N = 900, trunks = new THREE.InstancedMesh(trunkG, new THREE.MeshStandardMaterial({ color: 0x5a4030, roughness: 1 }), N);
+  const crowns = new THREE.InstancedMesh(crownG, new THREE.MeshStandardMaterial({ roughness: 1, flatShading: true }), N);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), pos = new THREE.Vector3(), col = new THREE.Color();
+  let n = 0, tries = 0;
+  while (n < N && tries++ < 6000) {
+    const x = (Math.random() - 0.5) * 270, z = (Math.random() - 0.5) * 270;
+    const dp = Math.hypot(x, z - PZ);
+    const nearTrack = Math.abs(x) < 9 && z > -8;
+    const decap = z > 14 && z < 66 && x > -40 && x < 6;
+    const edge = Math.max(Math.abs(x), Math.abs(z)) > 85;
+    if (nearTrack || decap || pitD(x, z) < 1.5 || Math.hypot(x - POND.x, z - POND.z) < 16) continue;
+    if (!edge && Math.random() > 0.18) continue; // clairsemé près du site, dense en périphérie
+    const h = edge ? 7 + Math.random() * 7 : 3 + Math.random() * 4, y = groundY(x, z);
+    pos.set(x, y + h / 2, z); s.set(1, h, 1); m.compose(pos, q, s); trunks.setMatrixAt(n, m);
+    const cr = h * (0.34 + Math.random() * 0.12); pos.set(x, y + h * 0.95, z); s.set(cr * 1.3, cr, cr * 1.3); m.compose(pos, q, s); crowns.setMatrixAt(n, m);
+    col.setHSL(0.25 + Math.random() * 0.06, 0.45 + Math.random() * 0.2, 0.2 + Math.random() * 0.14); crowns.setColorAt(n, col); n++;
+  }
+  trunks.count = crowns.count = n; scene.add(trunks, crowns);
+}
+
+// panneau et portail d'entrée
+{
+  const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 512; const x = cv.getContext('2d');
+  x.fillStyle = '#0d0d0d'; x.fillRect(0, 0, 1024, 512); x.strokeStyle = '#ffc800'; x.lineWidth = 14; x.strokeRect(14, 14, 996, 484);
+  x.fillStyle = '#ffc800'; x.font = '700 76px Arial'; x.textAlign = 'center'; x.fillText('SITE D’ORPAILLAGE', 512, 170);
+  x.fillStyle = '#fff'; x.font = '600 54px Arial'; x.fillText('Accès réservé · Port du casque', 512, 262);
+  x.fillStyle = '#9bb7cf'; x.font = '500 42px Arial'; x.fillText('Circulation au pas · Vitesse limitée', 512, 360);
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
+  const gy = groundY(0, 90);
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 2.2), new THREE.MeshBasicMaterial({ map: tex })); board.position.set(0, gy + 3.3, 90); scene.add(board);
+  const postM = new THREE.MeshStandardMaterial({ color: 0x6a4a2e, roughness: 1 });
+  [-2.4, 2.4].forEach((dx) => { const p = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.15, 4.6, 8), postM); p.position.set(dx, groundY(dx, 90) + 2.3, 90); scene.add(p); });
+  const bar = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.12, 5), new THREE.MeshStandardMaterial({ color: 0xd23b2a })); bar.position.set(-2.4, gy + 1.25, 92.4); bar.rotation.x = 0; bar.rotation.z = 0.0; bar.rotation.y = 0; scene.add(bar); bar.visible = false;
+}
+
+// plateforme, motopompe, parasol, tuyau (à l'ouest du bord est de la fosse)
+const PUMP = { x: 29, z: -40 };
+const pumpY = groundY(PUMP.x, PUMP.z);
+{
+  const plat = new THREE.Mesh(new THREE.BoxGeometry(3.6, 0.25, 3.2), new THREE.MeshStandardMaterial({ color: 0x7a5a3a, roughness: 1 })); plat.position.set(PUMP.x, pumpY + 0.1, PUMP.z); scene.add(plat);
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 8), new THREE.MeshStandardMaterial({ color: 0x555 })); pole.position.set(PUMP.x + 1.3, pumpY + 1.4, PUMP.z - 1.1); scene.add(pole);
+  const umb = new THREE.Mesh(new THREE.ConeGeometry(2.1, 0.6, 16), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0x3a3a3a, roughness: 0.8, side: THREE.DoubleSide })); umb.position.set(PUMP.x + 1.3, pumpY + 2.8, PUMP.z - 1.1); scene.add(umb);
+  const pts = []; for (let i = 0; i <= 14; i++) { const t = i / 14, hx = PUMP.x - 1.6 - t * 17, hz = PUMP.z + 0.9 + Math.sin(t * 2) * 0.8; pts.push(new THREE.Vector3(hx, Math.max(groundY(hx, hz) + 0.18, WATER_Y - 0.1), hz)); }
+  scene.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 60, 0.11, 8), new THREE.MeshStandardMaterial({ color: 0x1b1d20, roughness: 0.7 })));
+  const fallback = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.9, 0.8), new THREE.MeshStandardMaterial({ color: 0x2c5a3a })); fallback.position.set(PUMP.x, pumpY + 0.7, PUMP.z); fallback.name = 'fallback'; scene.add(fallback);
+  scene.userData.fallback = fallback;
+}
+/** Charge un modèle 3D, le met à l'échelle (plus grande dimension = size, en mètres), le pose sur le sol et le tourne. */
+function placeModel(url, x, z, rotY, size, lift = 0, done) {
+  new GLTFLoader().load(url, (g) => {
+    const o = g.scene, b = new THREE.Box3().setFromObject(o), sz = b.getSize(new THREE.Vector3()), k = size / Math.max(sz.x, sz.y, sz.z);
+    o.scale.setScalar(k); o.rotation.y = rotY; o.updateMatrixWorld(true);
+    const b2 = new THREE.Box3().setFromObject(o), cn = b2.getCenter(new THREE.Vector3());
+    o.position.set(x - cn.x, groundY(x, z) + lift - b2.min.y, z - cn.z); scene.add(o); done?.(o);
+  }, undefined, (e) => console.warn('modèle non chargé', url, e));
+}
+placeModel('./modeles/pompe.glb', PUMP.x, PUMP.z, Math.PI * 0.5, 1.35, 0.22, () => scene.remove(scene.userData.fallback));
+placeModel('./modeles/pelle.glb', -31, -30, Math.PI * 0.5, 9, 0);
+placeModel('./modeles/lavage.glb', 27, -53, Math.PI * 0.5, 4.2, 0);
+
+// piquets et sacs d'échantillons (point de prélèvement)
+const SAMPLE = { x: -10, z: -47 };
+{
+  const sy = groundY(SAMPLE.x, SAMPLE.z);
+  for (let i = 0; i < 3; i++) {
+    const px = SAMPLE.x + 1.6 + i * 0.9, pz = SAMPLE.z - 0.8 + i * 0.3, py = groundY(px, pz);
+    const st = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.2, 6), new THREE.MeshStandardMaterial({ color: 0xffc800 })); st.position.set(px, py + 0.6, pz); scene.add(st);
+    const bag = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.26, 0.22), new THREE.MeshStandardMaterial({ color: 0xf2f2f2, roughness: 0.9 })); bag.position.set(px + 0.5, py + 0.15, pz + 0.3); bag.rotation.y = i; scene.add(bag);
+  }
+  const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.36, 0), new THREE.MeshStandardMaterial({ color: 0xd8cdb0, roughness: 1, flatShading: true })); rock.position.set(SAMPLE.x - 0.4, sy + 0.2, SAMPLE.z + 0.2); scene.add(rock);
+}
+
+/* ───────── étapes de la visite ───────── */
+const LAYERS = '<div class="layers"><div><i style="background:#a5432a"></i>Terre rouge de surface (latérite)</div><div><i style="background:#c27a3e"></i>Graviers brun-orangé</div><div><i style="background:#e6dcc0"></i>Roche altérée claire (saprolite)</div></div>';
+const NOTE = 'Simulation illustrative : textes à faire valider par un géologue.';
+const STATIONS = [
+  { t: 'Entrée du site', x: 0, z: 84, look: [0, -10], r: 12, text: 'Ici, rien : pas d’engin, pas de bruit. Seulement un panneau, un portail et une piste. Un site encadré commence par un accès clair et un périmètre marqué.' },
+  { t: 'Terrain décapé', x: -6, z: 40, look: [-20, 40], r: 14, text: 'La terre rouge de surface est retirée et mise de côté (le tas rouge) pour atteindre les couches plus profondes. On la garde pour reboucher la fosse à la fin des travaux.' },
+  { t: 'Bord de la fosse', x: 0, z: 6, look: [0, -45], r: 12, text: 'Vue d’ensemble. La fosse s’enfonce depuis l’entrée en pente douce, l’eau s’accumule au fond. Avancez tout droit pour y descendre.' },
+  { t: 'La pelle hydraulique', x: -21, z: -16, look: [-31, -30], r: 12, text: 'C’est elle qui creuse : elle retire la terre et les graviers de la fosse et les charge pour le lavage. Sur un site encadré, les engins ne travaillent que dans la zone prévue, loin du village et de la rivière.' },
+  { t: 'Les couches de roche', x: 3, z: -46, look: [-2, -62], r: 14, html: LAYERS, text: 'Au fond, la paroi se lit comme un livre, de haut en bas :' },
+  { t: 'Pompe et lavage', x: 19, z: -29, look: [28, -47], r: 13, text: 'La motopompe aspire l’eau de la fosse pour laver la terre et séparer l’or. La réglementation interdit les produits chimiques sur ces sites : on ne lave qu’à l’eau.' },
+  { t: 'Bassin et déblais', x: -33, z: -20, look: [POND.x, POND.z], r: 14, text: 'Les boues vont dans un bassin : la terre se dépose avant que l’eau ne retourne dans la nature. Les tas clairs sont les déblais sortis de la fosse.' },
+  { t: 'Point de prélèvement', x: -7, z: -44, look: [SAMPLE.x - 0.4, SAMPLE.z + 0.2], r: 9, sample: true, text: 'Le géologue choisit un point, note la couche, prend un morceau de roche et remplit la fiche sur la tablette HeriTech, même sans réseau.' },
+];
+STATIONS.forEach((s) => { s.y = groundY(s.x, s.z) + 1.7; });
+
+const list = document.createElement('div'), card = document.createElement('div'); // plus affichés : visite libre, sans étapes
+STATIONS.forEach((s, i) => { const b = document.createElement('button'); b.innerHTML = `<b>${i + 1}</b><span>${s.t}</span>`; b.onclick = () => goTo(i); list.appendChild(b); s.btn = b; });
+let current = -1;
+function showCard(i, extra = '') {
+  const s = STATIONS[i]; current = i; STATIONS.forEach((o, k) => o.btn.classList.toggle('on', k === i));
+  card.innerHTML = `<div class="step">Étape ${i + 1} sur ${STATIONS.length}</div><h2>${s.t}</h2><p>${s.text}</p>${s.html ?? ''}${s.sample ? '<button class="btn" id="take">Prélever un échantillon (E)</button>' : ''}${extra}<div class="foot">${NOTE}</div>`;
+  card.classList.add('show');
+  const tk = document.getElementById('take'); if (tk) tk.onclick = takeSample;
+}
+let nSample = 0;
+function takeSample() {
+  nSample++; const ref = 'ANT-E2-' + String(100 + nSample).padStart(3, '0');
+  showCard(current, `<dl class="fiche"><dt>Référence</dt><dd>${ref}</dd><dt>Type</dt><dd>Prélèvement</dd><dt>Couche</dt><dd>Roche altérée claire (saprolite)</dd><dt>Profondeur</dt><dd>4,5 m sous la surface</dd><dt>Position</dt><dd>GPS capté · précision 3 m</dd><dt>État</dt><dd>Enregistré sur la tablette, hors ligne</dd></dl>`);
+}
+function hideCard() { card.classList.remove('show'); current = -1; STATIONS.forEach((o) => o.btn.classList.remove('on')); }
+
+/* ───────── déplacement : marche à la première personne ───────── */
+const player = { x: 0, z: 108, y: groundY(0, 108) + 1.7, yaw: 0, pitch: -0.05 }; // yaw = 0 : regarde vers -z (vers le site)
+const LIEUX = { entree: 0, decape: 1, bassin: 6, prelevement: 7 };
+{ const s = STATIONS[LIEUX[new URLSearchParams(location.search).get('lieu')] ?? 0]; if (s && s !== STATIONS[0]) { player.x = s.x; player.z = s.z; player.y = s.y; player.yaw = Math.atan2(-(s.look[0] - s.x), -(s.look[1] - s.z)); player.pitch = -0.08; } }
+const keys = {}; let locked = false, tween = null, vx = 0, vz = 0;
+addEventListener('keydown', (e) => { keys[e.code] = true; if (e.key.toLowerCase() === 'e' && STATIONS[current]?.sample) takeSample(); if (/^[1-9]$/.test(e.key)) goTo(+e.key - 1); });
+addEventListener('keyup', (e) => { keys[e.code] = false; });
+document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === canvas; });
+const look = (dx, dy) => { player.yaw -= dx * 0.0027; player.pitch = Math.max(-1.35, Math.min(1.35, player.pitch - dy * 0.0027)); };
+canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'touch') return; if (e.buttons) look(-e.movementX, -e.movementY); });
+// tactile : joystick à gauche, regard à droite
+const stick = document.getElementById('stick'), knob = stick.firstElementChild; let stickId = null, lookId = null, last = null; const joy = { x: 0, y: 0 };
+stick.addEventListener('pointerdown', (e) => { stickId = e.pointerId; stick.setPointerCapture(e.pointerId); });
+stick.addEventListener('pointermove', (e) => { if (e.pointerId !== stickId) return; const r = stick.getBoundingClientRect(); let dx = (e.clientX - r.left - r.width / 2) / 50, dy = (e.clientY - r.top - r.height / 2) / 50; const l = Math.hypot(dx, dy); if (l > 1) { dx /= l; dy /= l; } joy.x = dx; joy.y = dy; knob.style.transform = `translate(${dx * 30}px,${dy * 30}px)`; });
+const stickEnd = (e) => { if (e.pointerId !== stickId) return; stickId = null; joy.x = joy.y = 0; knob.style.transform = ''; };
+stick.addEventListener('pointerup', stickEnd); stick.addEventListener('pointercancel', stickEnd);
+canvas.addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') { lookId = e.pointerId; last = [e.clientX, e.clientY]; } });
+canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'touch' && e.pointerId === lookId && last) { look(-(e.clientX - last[0]), -(e.clientY - last[1])); last = [e.clientX, e.clientY]; } });
+canvas.addEventListener('pointerup', (e) => { if (e.pointerId === lookId) { lookId = null; last = null; } });
+
+// clic (ou toucher) sur le sol : on y marche ; glisser : on regarde autour
+let down = null;
+canvas.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY }; });
+canvas.addEventListener('pointerup', (e) => {
+  if (!down) return; const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y); down = null;
+  if (moved > 6 || tween) return;
+  const dir = new THREE.Vector3((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1, 0.5).unproject(camera).sub(camera.position).normalize();
+  let tPrev = 0, hit = null;
+  for (let s = 0.5; s < 120; s += 0.5) { const x = camera.position.x + dir.x * s, y = camera.position.y + dir.y * s, z = camera.position.z + dir.z * s; if (y <= groundY(x, z)) { let a = tPrev, b = s; for (let k = 0; k < 14; k++) { const m = (a + b) / 2; (camera.position.y + dir.y * m <= groundY(camera.position.x + dir.x * m, camera.position.z + dir.z * m)) ? (b = m) : (a = m); } hit = [camera.position.x + dir.x * b, camera.position.z + dir.z * b]; break; } tPrev = s; }
+  if (!hit) return;
+  const tx = Math.max(-125, Math.min(125, hit[0])), tz = Math.max(-125, Math.min(112, hit[1]));
+  const dist = Math.hypot(tx - player.x, tz - player.z); if (dist < 0.8) return;
+  tween = { t: 0, dur: Math.max(0.6, Math.min(5, dist / 7)), from: { x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch }, to: { x: tx, z: tz, yaw: player.yaw, pitch: player.pitch }, i: -1 };
+});
+function goTo(i) {
+  const s = STATIONS[i]; const dx = s.look[0] - s.x, dz = s.look[1] - s.z; const yaw = Math.atan2(-dx, -dz);
+  let dyaw = yaw - player.yaw; dyaw = Math.atan2(Math.sin(dyaw), Math.cos(dyaw));
+  tween = { t: 0, from: { x: player.x, z: player.z, yaw: player.yaw, pitch: player.pitch }, to: { x: s.x, z: s.z, yaw: player.yaw + dyaw, pitch: -0.08 }, i };
+}
+const clock = new THREE.Clock(); const fwd = new THREE.Vector3();
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+  if (tween) {
+    tween.t = Math.min(1, tween.t + dt / (tween.dur ?? 1.6)); const e = tween.t * tween.t * (3 - 2 * tween.t), f = tween.from, o = tween.to;
+    player.x = f.x + (o.x - f.x) * e; player.z = f.z + (o.z - f.z) * e; player.yaw = f.yaw + (o.yaw - f.yaw) * e; player.pitch = f.pitch + (o.pitch - f.pitch) * e;
+    if (tween.t >= 1) tween = null;
+  } else {
+    const run = keys.ShiftLeft || keys.ShiftRight ? 2.0 : 1.0;
+    let f = (keys.KeyW || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0) - joy.y;
+    let s = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0) + joy.x;
+    const sp = (player.y - 1.7 < WATER_Y + 0.4 && pitD(player.x, player.z) < 0.7 ? 1.6 : 3.4) * run; // l'eau ralentit
+    const wx = -Math.sin(player.yaw) * f + Math.cos(player.yaw) * s, wz = -Math.cos(player.yaw) * f - Math.sin(player.yaw) * s;
+    vx += (wx * sp - vx) * Math.min(1, dt * 8); vz += (wz * sp - vz) * Math.min(1, dt * 8);
+    player.x = Math.max(-125, Math.min(125, player.x + vx * dt)); player.z = Math.max(-125, Math.min(112, player.z + vz * dt));
+  }
+  const gy = groundY(player.x, player.z) + 1.7; player.y += (gy - player.y) * Math.min(1, dt * 12);
+  camera.position.set(player.x, player.y, player.z); camera.rotation.set(player.pitch, player.yaw, 0, 'YXZ');
+  // carte d'étape : visible près d'une étape
+  if (!tween) { let best = -1, bd = 1e9; STATIONS.forEach((s, i) => { const d = Math.hypot(s.x - player.x, s.z - player.z); if (d < s.r && d < bd) { bd = d; best = i; } }); if (best !== current) { if (best >= 0) showCard(best); else hideCard(); } }
+  renderer.render(scene, camera); requestAnimationFrame(frame);
+}
+document.getElementById('loadmsg').textContent = 'Prêt.';
+setTimeout(() => document.getElementById('load').classList.add('hide'), 500);
+frame();
+window.__visite = { player, goTo, STATIONS, groundY };
+setTimeout(() => { const h = document.querySelector(".help"); if (h) { h.style.transition = "opacity 1s"; h.style.opacity = 0; } }, 12000);
+</script>
+</body>
+</html>

@@ -62,3 +62,20 @@ export function download(name: string, content: string | Blob, type = 'text/plai
 export function csv(rows: (string | number | null | undefined)[][]) {
   return '﻿' + rows.map((r) => r.map((c) => { const s = c == null ? '' : String(c); return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; }).join(';')).join('\n');
 }
+
+/** Numéro saisi (« 07 00 00 00 01 », « +225 07… ») -> format international sans « + », ou null s'il est invalide. */
+export function normalizePhone(v: string): string | null {
+  let d = v.replace(/\D/g, '');
+  if (d.startsWith('00')) d = d.slice(2);
+  else if (d.length === 10 && d.startsWith('0')) d = '225' + d; // Côte d'Ivoire
+  return d.length >= 8 && d.length <= 15 ? d : null;
+}
+
+/** 2250700000001 -> +225 07 00 00 00 01 */
+export function formatPhone(d: string): string {
+  if (d.startsWith('225') && d.length === 13) return '+225 ' + (d.slice(3).match(/.{2}/g) ?? []).join(' ');
+  return '+' + d;
+}
+
+/** Ouvre WhatsApp avec le message déjà écrit pour cette personne. */
+export const waLink = (phone: string, text: string) => `https://wa.me/${phone}?text=${encodeURIComponent(text)}`;

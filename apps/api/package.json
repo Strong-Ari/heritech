@@ -1,0 +1,18 @@
+{
+  "name": "heritech-api",
+  "private": true,
+  "version": "2.0.0",
+  "type": "module",
+  "description": "API du siège HeriTech : http + PostgreSQL (Supabase). Node 22 ou plus récent.",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node test/api.test.mjs"
+  },
+  "dependencies": {
+    "pg": "^8.13.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.2.17"
+  }
+}

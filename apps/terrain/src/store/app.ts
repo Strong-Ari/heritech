@@ -43,6 +43,7 @@ interface State {
   missionReady: boolean; // mission package downloaded for offline use
 
   init: () => void;
+  setUser: (u: User) => void;
   setPin: (pin: string) => Promise<void>;
   checkPin: (pin: string) => Promise<boolean>;
   unlock: () => void;
@@ -92,6 +93,7 @@ export const useApp = create<State>((set, get) => ({
     const points = loadKey<GeoPoint[]>('points');
     set({
       ready: true,
+      user: loadKey<User>('user') ?? get().user,
       points: points ?? seedPoints(),
       audit: loadKey<AuditEntry[]>('audit') ?? [],
       pin: loadKey<string>('pin'),
@@ -101,6 +103,11 @@ export const useApp = create<State>((set, get) => ({
       missionReady: loadKey<boolean>('missionReady') ?? false,
     });
     if (!points) saveKey('points', get().points);
+  },
+
+  setUser: (u) => {
+    saveKey('user', u);
+    set({ user: u });
   },
 
   setPin: async (pin) => {

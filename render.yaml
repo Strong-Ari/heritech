@@ -1,0 +1,21 @@
+# Blueprint Render : héberge l'API du siège (apps/api). La base est PostgreSQL chez Supabase,
+# donc aucun disque n'est nécessaire et l'offre gratuite suffit.
+services:
+  - type: web
+    name: heritech-api
+    runtime: node
+    plan: free
+    rootDir: apps/api
+    buildCommand: npm install
+    startCommand: node src/server.mjs
+    healthCheckPath: /api/v1/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: 24
+      # Adresse de connexion Supabase (Session pooler). À renseigner dans Render, jamais dans le dépôt.
+      - key: DATABASE_URL
+        sync: false
+      # Mot de passe initial des comptes de démonstration, utilisé à la toute première création des comptes.
+      - key: SEED_PASSWORD
+        generateValue: true

@@ -4,9 +4,12 @@
   "description": "HeriTech, In'Tech Challenge 2026 pour Lagune Exploration Afrique : appli tablette, plateforme du siège, site public",
   "scripts": {
     "install:all": "npm --prefix apps/terrain install && npm --prefix apps/siege install && npm --prefix apps/site install",
+    "dev": "node scripts/dev.mjs",
+    "api": "npm --prefix apps/api start",
+    "api:test": "npm --prefix apps/api test",
     "terrain": "npm --prefix apps/terrain start",
     "siege": "npm --prefix apps/siege run dev",
     "site": "npm --prefix apps/site run dev",
-    "check": "npm --prefix apps/terrain run typecheck && npm --prefix apps/siege run typecheck && npm --prefix apps/site run typecheck"
+    "check": "npm --prefix apps/api test && npm --prefix apps/terrain run typecheck && npm --prefix apps/siege run typecheck && npm --prefix apps/site run typecheck"
   }
 }

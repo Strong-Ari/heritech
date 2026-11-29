@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <b>Une fiche saisie sur le terrain, validée au siège le jour même,<br/>annoncée aux villages et racontée au public.</b>
+  <b>Une fiche saisie sur le terrain, validée au siège le jour même,<br/>annoncée aux localités et racontée au public.</b>
 </p>
 
 <p align="center">
@@ -34,7 +34,7 @@ Pendant la visite d’immersion chez **Lagune Exploration Afrique (LEA)**, nous 
 - les fiches log sont remplies **à la main**, puis ressaisies au bureau dans Excel ;
 - il n’y a **pas de réseau** sur le site ;
 - les données doivent finir dans les **logiciels de LEA** (Excel, Surfer, MapInfo, Leapfrog) ;
-- les villages voisins, les partenaires et le public n’ont **aucune vue** sur ce qui se passe.
+- les localités voisines, les partenaires et le public n’ont **aucune vue** sur ce qui se passe.
 
 HeriTech répond à ces quatre points avec une seule chaîne d’information.
 
@@ -43,7 +43,7 @@ flowchart LR
     G["🧑‍🔬 Géologue<br/><b>Appli tablette</b><br/>hors ligne"] -- "synchronisation<br/>au retour du réseau" --> S["🏢 Siège LEA<br/><b>Plateforme web</b><br/>validation, carte, exports"]
     S -- "décision<br/>validée ou à corriger" --> G
     S -- "CSV, GPX, GeoJSON,<br/>KML, Leapfrog" --> L["🗺️ Logiciels de LEA<br/>Excel, Surfer,<br/>MapInfo, QGIS"]
-    S -- "SMS et message vocal<br/>avant chaque passage" --> V["🏘️ Villages voisins"]
+    S -- "SMS et message vocal<br/>avant chaque passage" --> V["🏘️ Localités voisines"]
     S -- "chiffres du terrain<br/>devenus publications" --> R["📣 Réseaux sociaux"]
     S --> P["🌍 <b>Site public</b><br/>visite 3D du permis"]
     V -. "signalements,<br/>questions" .-> P
@@ -62,10 +62,11 @@ flowchart LR
 | :-: | --- | --- | --- | --- |
 | 📱 | **Appli tablette** HeriTech Terrain | Géologues sur le terrain | Expo SDK 58, React Native | [`apps/terrain`](apps/terrain) |
 | 🖥️ | **Plateforme du siège** | Superviseur, direction, communication | React 19, Vite, Leaflet | [`apps/siege`](apps/siege) |
-| 🌍 | **Site public** et **visite 3D** | Partenaires, grand public, villages | React 19, Vite, MapLibre GL | [`apps/site`](apps/site) |
+| 🗄️ | **API du siège** | Tablettes, plateforme, site public | Node 22+, PostgreSQL (Supabase) | [`apps/api`](apps/api) |
+| 🌍 | **Site public** et **visite 3D** | Partenaires, grand public, localités | React 19, Vite, MapLibre GL | [`apps/site`](apps/site) |
 
 > [!NOTE]
-> C’est un **prototype frontend**. Le serveur du siège est simulé et toutes les données sont **fictives** : le site Anta Mining, les équipes, les villages et les personnes ont été inventés à partir de ce que nous avons vu pendant l’immersion.
+> C’est un **prototype**. Le serveur du siège (`apps/api`, SQLite) est réel, mais toutes les données sont **fictives** : le site Anta Mining, les équipes, les localités et les personnes ont été inventés à partir de ce que nous avons vu pendant l’immersion.
 
 ---
 
@@ -106,7 +107,7 @@ Le géologue arrive sur la carte satellite de son permis. Tout ce dont il a beso
 | **Validation** | Ouvre chaque fiche reçue avec ses contrôles automatiques (valeurs anormales, doublons), sa position sur la carte satellite et toutes les colonnes de la fiche LEA. Il **valide**, ou **demande une correction** avec un message que le géologue reçoit sur sa tablette. |
 | **Carte des sites** | Voit toutes les fiches sur l’image satellite ou le plan, filtrées par type et par équipe. |
 | **Fiches et exports** | Cherche une fiche, exporte en **CSV dans les colonnes de la fiche LEA** ou en **GeoJSON** pour les SIG. |
-| **Villages** | Prévient les villages avant un passage d’équipe, par **SMS**, **message vocal en agni, baoulé ou dioula**, ou **réunion**. Respecte le consentement et suit la réponse de chaque village. |
+| **Localités** | Prévient les localités avant un passage d’équipe, par **SMS**, **message vocal en agni, baoulé ou dioula**, ou **réunion**. Respecte le consentement et suit la réponse de chaque localité. |
 | **Contenus réseaux** | Transforme les chiffres du terrain en publication : visuel aux couleurs de LEA, texte, format par réseau. Bloque les données sensibles (coordonnées, références, teneurs) et passe par une validation de la communication. |
 
 <table>
@@ -115,7 +116,7 @@ Le géologue arrive sur la carte satellite de son permis. Tout ce dont il a beso
     <td width="50%"><img src="docs/images/siege-carte.jpg" alt="Carte des sites" /><br/><sub><b>Carte des sites</b> : toutes les fiches reçues sur l’image satellite.</sub></td>
   </tr>
   <tr>
-    <td width="50%"><img src="docs/images/siege-villages.jpg" alt="Message aux villages" /><br/><sub><b>Villages</b> : qui prévenir, comment, et l’aperçu du SMS.</sub></td>
+    <td width="50%"><img src="docs/images/siege-villages.jpg" alt="Message aux localités" /><br/><sub><b>Localités</b> : qui prévenir, comment, et l’aperçu du SMS.</sub></td>
     <td width="50%"><img src="docs/images/siege-contenus.jpg" alt="Contenus réseaux" /><br/><sub><b>Contenus réseaux</b> : des données au visuel, avec un contrôle de confidentialité.</sub></td>
   </tr>
 </table>
@@ -126,9 +127,9 @@ Le géologue arrive sur la carte satellite de son permis. Tout ce dont il a beso
 
 <p align="center"><img src="docs/images/site-accueil.jpg" alt="Accueil du site public avec le survol 3D du permis" width="100%" /></p>
 
-- **Accueil** : le permis tourne en 3D derrière le titre. Suivent les chiffres du projet, la méthode, les actualités et la ligne villages.
+- **Accueil** : le permis tourne en 3D derrière le titre. Suivent les chiffres du projet, la méthode, les actualités et la ligne localités.
 - **Visite 3D** : une visite guidée en 5 étapes (le permis, la grille, la zone décapée, le bas-fond, le relief). C’est la **vraie imagerie satellite posée sur le vrai relief**, pas un modèle simplifié. On peut tourner et zoomer librement, ou lancer la visite automatique.
-- **Communautés** : les prochains passages d’équipe, les questions fréquentes (« mes champs seront-ils abîmés ? »), la ligne villages et un formulaire de signalement avec numéro de suivi.
+- **Communautés** : les prochains passages d’équipe, les questions fréquentes (« mes champs seront-ils abîmés ? »), la ligne localités et un formulaire de signalement avec numéro de suivi.
 
 <p align="center"><img src="docs/images/site-visite.jpg" alt="Visite 3D : la zone décapée et le bas-fond" width="100%" /></p>
 
@@ -151,9 +152,17 @@ Puis, chacun dans son terminal :
 
 | Commande | Ce qui s’ouvre |
 | --- | --- |
+| `npm run dev` | **Tout d'un coup** : API, siège et site (la tablette se lance à part avec `npm run terrain`) |
+| `npm run api` | **API du siège** sur **http://localhost:4000** (à lancer en premier). Crée `apps/api/data/heritech.db` au premier lancement |
 | `npm run siege` | Plateforme du siège sur **http://localhost:5173** |
 | `npm run site` | Site public sur **http://localhost:5174** |
 | `npm run terrain` | Appli tablette : scannez le QR code avec Expo Go |
+
+**Comptes de démonstration** (mot de passe `heritech2026`, à changer avec `SEED_PASSWORD` avant le premier lancement de l'API) :
+`koffi` (géologue E2), `yao` (E1), `traore` (E3), `nguessan` (E4), `kouame` (superviseur), `bamba` (communication), `admin`.
+
+**Brancher la tablette au siège** : dans l'appli, **Plus, Compte du siège**, entrer l'adresse du serveur (`http://<IP de l'ordinateur>:4000/api/v1`, pas `localhost` sur une vraie tablette), l'identifiant et le mot de passe. Une seule fois, avec du réseau. Ensuite les fiches partent seules à chaque retour du réseau.
+Pour tester sans serveur, lancer le siège et le site avec `VITE_API_URL=demo`.
 
 Pour l’appli tablette :
 
@@ -175,7 +184,7 @@ npm run check
 2. **Nouveau point** : le GPS se précise, la position est validée. On tape la profondeur, on choisit la pente sur la rose, puis la couleur et le sol avec les codes de LEA. On enregistre : la référence s’affiche, à écrire sur le sachet.
 3. **Synchro** : l’appli montre que les fiches restent en sécurité sans réseau, puis les envoie au siège.
 4. **Siège, Validation** : le superviseur ouvre une fiche, voit les contrôles et la carte, demande une correction. Sur la tablette, la fiche passe **À corriger** avec le message.
-5. **Siège, Villages puis Contenus** : on prévient deux villages par SMS et message vocal, puis on transforme le chiffre de la semaine en publication LinkedIn.
+5. **Siège, Localités puis Contenus** : on prévient deux localités par SMS et message vocal, puis on transforme le chiffre de la semaine en publication LinkedIn.
 6. **Site, Visite 3D** : on termine sur le survol du permis, pour montrer ce que LEA peut présenter à ses partenaires.
 
 ---
@@ -195,7 +204,8 @@ heritech/
 │   │       ├── store/           État (zustand) et sauvegarde SQLite
 │   │       └── theme/           Couleurs, polices, mise en page téléphone et tablette
 │   ├── siege/                   Plateforme du siège (React, Vite, Leaflet)
-│   │   └── src/pages/           Tableau de bord, Validation, Carte, Fiches, Villages, Contenus
+│   │   └── src/pages/           Tableau de bord, Validation, Carte, Fiches, Localités, Contenus
+│   ├── api/                     API du siège (Node, Supabase) : sync, validation, localités, signalements
 │   └── site/                    Site public (React, Vite, MapLibre GL)
 │       └── src/pages/           Accueil, Visite 3D, Communautés
 ├── docs/images/                 Captures de ce README
@@ -225,6 +235,32 @@ heritech/
 | KML | Google Earth | Pour montrer les points en réunion |
 | CSV collar, survey, interval | Leapfrog Geo | Chaque fosse devient un sondage court |
 
+### L’API du siège
+
+| Route | Qui | Rôle |
+| --- | --- | --- |
+| `POST /auth/login` | tous | Jeton de session (valable 90 jours, pour les longues missions hors réseau) |
+| `POST /sync/push` | géologue, superviseur | Reçoit les fiches et le journal. **Idempotent** : même identifiant et même version, rien ne change. Version plus récente : remplace et repasse « en attente » (RG10). La tablette ne peut jamais se valider elle-même |
+| `GET /sync/pull?since=N` | géologue | Décisions du superviseur sur les fiches de son équipe, depuis le curseur `N` |
+| `GET /points`, `POST /points/validate`, `POST /points/:id/fix` | siège | Liste, validation, demande de correction |
+| `GET/PUT /campaigns`, `/posts`, `GET /villages`, `/activity`, `/reports` | siège | Localités, campagnes, publications, signalements |
+| `POST /public/reports` | public | Signalement du site, numéro de suivi `SIG-xxxx`, limité à 10 par heure et par connexion |
+
+`npm run api:test` lance 30 vérifications de bout en bout (idempotence, rôles, versions, signalements) sur une base PostgreSQL en mémoire.
+
+### Héberger l'API sur Render
+
+La base est **PostgreSQL chez Supabase** : elle survit aux redémarrages de Render, l'offre gratuite suffit.
+
+1. Supabase : créer le projet, puis appliquer [`apps/api/schema.sql`](apps/api/schema.sql) (ou laisser l'API le faire au premier démarrage avec le rôle `postgres`). Copier l'adresse **Connect, Session pooler**.
+2. Sur [render.com](https://render.com) : **New, Blueprint**, choisir le dépôt `Strong-Ari/heritech`.
+3. Renseigner `DATABASE_URL` (l'adresse Supabase). Les comptes de démonstration sont créés au premier démarrage avec `SEED_PASSWORD` (par défaut `heritech2026`).
+4. L'URL donnée par Render (par exemple `https://heritech-api.onrender.com`) devient :
+   - **tablette** : Plus, Compte du siège, adresse `https://heritech-api.onrender.com/api/v1` (ou `EXPO_PUBLIC_API_URL` avant `npm run terrain`) ;
+   - **siège** et **site** : variable `VITE_API_URL=https://heritech-api.onrender.com/api/v1` au build (Vercel, Netlify ou autre hébergeur statique).
+
+Vérification : `https://<url>/api/v1/health` doit répondre `{"ok":true}`.
+
 ### Ce qui marche sans réseau
 
 | | Sans réseau | Avec réseau |
@@ -233,7 +269,7 @@ heritech/
 | GPS de la tablette et import GPX | ✅ | ✅ |
 | Plan du permis (dessiné sur la tablette) | ✅ | ✅ |
 | Carte satellite | Plan à la place | ✅ |
-| Synchronisation avec le siège | Fiches mises en file | ✅ |
+| Synchronisation avec le siège | Fiches mises en file, envoyées **automatiquement** au retour du réseau | ✅ |
 | Scan IA des fiches papier | Photo gardée, lue plus tard | ✅ |
 
 ---
@@ -256,9 +292,10 @@ Polices : **Krona One** pour les titres et **Kumbh Sans** pour le texte, comme s
 ## 🛣️ Feuille de route
 
 - [x] Appli tablette hors ligne, fiches sol et affleurement, deux GPS, contrôles, exports
-- [x] Plateforme du siège : validation, carte, exports, villages, contenus
+- [x] Plateforme du siège : validation, carte, exports, localités, contenus
 - [x] Site public et visite 3D sur l’imagerie et le relief réels
-- [ ] API du siège et base de données (`/api/v1/sync/push` et `/pull`) à la place de la simulation
+- [x] API du siège et base de données Supabase (`/api/v1/sync/push` et `/pull`), comptes et rôles
+- [ ] Envoi des photos au serveur (elles restent sur la tablette pour l'instant)
 - [ ] Envoi réel des SMS et appels vocaux par un opérateur ivoirien
 - [ ] Vues au sol à 360° dans la visite
 - [ ] APK de l’appli (EAS Build) : carte satellite hors ligne, lecture IA sans réseau, base chiffrée
