@@ -211,24 +211,27 @@ export function createApp(db, { fetchFn = fetch, env = process.env } = {}) {
     const graph = `https://graph.facebook.com/v21.0/${env.WHATSAPP_PHONE_ID}`;
     const authz = { authorization: `Bearer ${env.WHATSAPP_TOKEN}` };
 
-    // Versions audio (une par localité) : déposées une seule fois chez WhatsApp, puis envoyées à chaque personne.
+    // Dépôt d'un audio chez WhatsApp. ogg/opus : affiché comme une vraie note vocale ; mp3 : simple fichier audio.
+    const upload = async (bytes, mimeIn) => {
+      if (!bytes.length || bytes.length > 12e6) throw new Error('Audio vide ou trop gros');
+      const mime = String(mimeIn ?? '').startsWith('audio/ogg') ? 'audio/ogg' : 'audio/mpeg';
+      const form = new FormData();
+      form.append('messaging_product', 'whatsapp');
+      form.append('type', mime);
+      form.append('file', new Blob([bytes], { type: mime }), mime === 'audio/ogg' ? 'message.ogg' : 'message.mp3');
+      const r = await fetchFn(`${graph}/media`, { method: 'POST', headers: authz, body: form });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok || !j.id) throw new Error(j?.error?.message ?? `Erreur ${r.status}`);
+      return j.id;
+    };
+
+    // Audios déjà prêts (une clé par audio), déposés une seule fois puis envoyés à chaque personne.
     const audios = body.audios && typeof body.audios === 'object' ? body.audios : {};
     const mediaIds = new Map();
     const mediaFailed = new Map();
     for (const [key, a] of Object.entries(audios).slice(0, 20)) {
       try {
-        const bytes = Buffer.from(String(a?.data ?? ''), 'base64');
-        if (!bytes.length || bytes.length > 12e6) throw new Error('Audio vide ou trop gros');
-        // ogg/opus : WhatsApp l'affiche comme une vraie note vocale ; mp3 : simple fichier audio.
-        const mime = String(a?.mime ?? '').startsWith('audio/ogg') ? 'audio/ogg' : 'audio/mpeg';
-        const form = new FormData();
-        form.append('messaging_product', 'whatsapp');
-        form.append('type', mime);
-        form.append('file', new Blob([bytes], { type: mime }), mime === 'audio/ogg' ? 'message.ogg' : 'message.mp3');
-        const r = await fetchFn(`${graph}/media`, { method: 'POST', headers: authz, body: form });
-        const j = await r.json().catch(() => ({}));
-        if (!r.ok || !j.id) throw new Error(j?.error?.message ?? `Erreur ${r.status}`);
-        mediaIds.set(key, j.id);
+        mediaIds.set(key, await upload(Buffer.from(String(a?.data ?? ''), 'base64'), a?.mime));
       } catch (e) {
         mediaFailed.set(key, e.message);
       }
@@ -240,17 +243,27 @@ export function createApp(db, { fetchFn = fetch, env = process.env } = {}) {
       const to = cleanPhone(m?.to);
       const text = String(m?.text ?? '').trim();
       // Un message part soit par écrit, soit en note vocale : jamais les deux.
-      const voice = Boolean(m?.audio);
+      const voiceText = String(m?.voiceText ?? '').trim(); // texte français propre à cette personne : traduit et mis en voix ici
+      const voice = Boolean(m?.audio) || Boolean(voiceText);
       if (!to || (!voice && (text.length < 2 || text.length > 4000))) {
         results.push({ to: m?.to ?? null, ok: false, error: voice ? 'Numéro invalide' : 'Numéro ou texte invalide' });
         continue;
       }
       try {
-        if (voice && !mediaIds.has(m.audio)) {
+        let mediaId = m?.audio ? mediaIds.get(m.audio) : null;
+        if (voiceText) {
+          try {
+            const sp = await speakLocal({ text: (await translateToLocal({ text: voiceText })).text });
+            mediaId = await upload(Buffer.from(sp.audio, 'base64'), sp.mime);
+          } catch (e) {
+            results.push({ to, ok: false, voice: true, error: `Note vocale non créée : ${e.message}` });
+            continue;
+          }
+        } else if (voice && !mediaId) {
           results.push({ to, ok: false, voice: true, error: `Audio non envoyé : ${mediaFailed.get(m.audio) ?? 'audio introuvable'}` });
           continue;
         }
-        const r = await post(voice ? { to, type: 'audio', audio: { id: mediaIds.get(m.audio) } } : { to, type: 'text', text: { body: text, preview_url: false } });
+        const r = await post(voice ? { to, type: 'audio', audio: { id: mediaId } } : { to, type: 'text', text: { body: text, preview_url: false } });
         const j = await r.json().catch(() => ({}));
         results.push(r.ok ? { to, ok: true, ...(voice ? { voice: true } : {}) } : { to, ok: false, ...(voice ? { voice: true } : {}), error: j?.error?.message ?? `Erreur ${r.status}` });
       } catch {

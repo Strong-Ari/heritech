@@ -122,6 +122,16 @@ ok((await call('POST', '/voice/translate', { text: 'Bonjour' }, bamba)).status =
   ok(sent.find((c) => c.url.endsWith('/media')).o.body.get('type') === 'audio/ogg', 'audio déposé chez WhatsApp au format note vocale (ogg)');
   v = await post('/whatsapp/send', { messages: [{ to: '07 00 00 00 01', audio: 'inconnue' }] });
   ok(v.body.results[0].ok === false && /Audio/.test(v.body.results[0].error), 'audio manquant : erreur claire, rien n’est envoyé');
+  {
+    const b4 = calls.length;
+    v = await post('/whatsapp/send', { messages: [{ to: '07 00 00 00 01', voiceText: 'Bonjour Yao. Une équipe passera.' }] });
+    v = await post('/whatsapp/send', { messages: [{ to: '07 00 00 00 02', voiceText: 'Bonjour Awa. Une équipe passera.' }] });
+    const mine = calls.slice(b4);
+    const asked = mine.filter((c) => c.url.endsWith('/chat/completions')).map((c) => JSON.parse(c.o.body).messages[0].content);
+    const audioSent = mine.filter((c) => c.url.endsWith('/messages')).map((c) => JSON.parse(c.o.body));
+    ok(v.body.results[0].ok && asked.length === 2 && asked[0].includes('Yao') && asked[1].includes('Awa') && audioSent.length === 2 && audioSent.every((x) => x.type === 'audio' && x.to), 'note vocale personnalisée : traduite, mise en voix et envoyée pour chaque personne');
+    ok(!mine.some((c) => c.url.endsWith('/messages') && JSON.parse(c.o.body).type === 'text'), 'en note vocale, aucun texte n’est envoyé');
+  }
   voice.close();
 }
 ok((await call('GET', '/reports', null, kouame)).body.length === 1, 'superviseur lit les signalements');

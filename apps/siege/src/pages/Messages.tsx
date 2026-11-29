@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { Check, ChevronDown, Languages, MessageCircle, Send, UsersRound, Volume2 } from 'lucide-react';
+import { Check, ChevronDown, MessageCircle, Send, UsersRound, Volume2 } from 'lucide-react';
 import { useSiege, uid, now, type Campaign } from '~/store';
 import { DEMO, call } from '~/api';
 import { dateTime, formatPhone, waLink } from '~/lib';
@@ -14,13 +14,6 @@ const TEMPLATES = [
 
 const personalise = (text: string, nom: string, localite: string, dateFr: string) => text.replaceAll('{nom}', nom).replaceAll('{localite}', localite).replaceAll('{date}', dateFr);
 const hhmm = (iso: string) => new Date(iso).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
-
-/** Version parlée d'un message : sans le « Bonjour {nom} » personnel, avec la localité et la date remplies. */
-const spoken = (text: string, localite: string, dateFr: string) =>
-  'Bonjour. ' + personalise(text.replace(/^\s*Bonjour\s*\{nom\}\s*[.,!]?\s*/i, ''), '', localite, dateFr).replace(/\s+/g, ' ').trim();
-
-/** Un message vocal par localité : traduit, relu au siège, puis mis en voix. */
-interface Voice { src: string; bam: string; audio: string | null; mime: string; busy: 'translate' | 'speak' | null; error: string | null }
 
 export default function Messages() {
   const contacts = useSiege((s) => s.contacts);
@@ -43,7 +36,6 @@ export default function Messages() {
   const [problem, setProblem] = useState<string | null>(null);
   const [voiceOk, setVoiceOk] = useState(false); // traduction et voix Djelia activées sur le serveur ?
   const [voiceOn, setVoiceOn] = useState(false);
-  const [voices, setVoices] = useState<Record<string, Voice>>({});
 
   useEffect(() => {
     if (DEMO) return;
@@ -52,32 +44,6 @@ export default function Messages() {
 
   const dateFr = new Date(date + 'T12:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' });
   const chosen = contacts.filter((c) => locs.includes(c.locality) && !off.includes(c.id));
-  const chosenLocs = [...new Set(chosen.map((c) => c.locality))];
-  const emptyVoice: Voice = { src: '', bam: '', audio: null, mime: 'audio/mpeg', busy: null, error: null };
-  const patchVoice = (l: string, p: Partial<Voice>) => setVoices((v) => ({ ...v, [l]: { ...emptyVoice, ...v[l], ...p } }));
-  const voiceReady = (l: string) => { const v = voices[l]; return Boolean(v?.audio && v.src === spoken(text, l, dateFr)); };
-  const voicesReady = !voiceOn || chosenLocs.every(voiceReady);
-  const translate = async (l: string) => {
-    const src = spoken(text, l, dateFr);
-    patchVoice(l, { src, bam: '', audio: null, busy: 'translate', error: null });
-    try {
-      const r = await call<{ text: string }>('POST', '/voice/translate', { text: src });
-      patchVoice(l, { bam: r.text, busy: null });
-    } catch (e) {
-      patchVoice(l, { busy: null, error: (e as Error).message });
-    }
-  };
-  const speak = async (l: string) => {
-    const v = voices[l];
-    if (!v?.bam.trim()) return;
-    patchVoice(l, { busy: 'speak', error: null });
-    try {
-      const r = await call<{ audio: string; mime: string }>('POST', '/voice/speak', { text: v.bam });
-      patchVoice(l, { audio: r.audio, mime: r.mime, busy: null });
-    } catch (e) {
-      patchVoice(l, { busy: null, error: (e as Error).message });
-    }
-  };
   const pool = contacts.filter((c) => locs.includes(c.locality));
   const sample = chosen[0];
   const preview = personalise(text, sample?.name ?? 'M. Yao', sample?.locality ?? 'votre localité', dateFr);
@@ -90,21 +56,41 @@ export default function Messages() {
   });
   const textFor = (r: { name: string; locality: string }) => personalise(text, r.name, r.locality, dateFr);
 
-  // Envoi automatique : un seul clic, le serveur envoie à tout le monde. Par écrit OU en note vocale, jamais les deux.
+  // Envoi automatique : un seul clic. Par écrit OU en note vocale, jamais les deux.
   const sendAll = async (retry?: Campaign) => {
     const c = retry ?? fresh();
     const targets = c.recipients.filter((r) => !r.sentAt);
     setBusy(true);
     setProblem(null);
+    type Res = { to: string; ok: boolean; error?: string };
     try {
-      const audios = voiceOn ? Object.fromEntries([...new Set(targets.map((r) => r.locality))].map((l) => [l, { data: voices[l]?.audio, mime: voices[l]?.mime }])) : undefined;
-      const { results } = await call<{ results: { to: string; ok: boolean; error?: string }[] }>('POST', '/whatsapp/send', { audios, messages: targets.map((r) => (voiceOn ? { to: r.whatsapp, audio: r.locality } : { to: r.whatsapp, text: textFor(r) })) });
-      const okTo = new Set(results.filter((x) => x.ok).map((x) => x.to));
-      const done: Campaign = { ...c, status: 'envoyee', recipients: c.recipients.map((r) => (okTo.has(r.whatsapp) ? { ...r, sentAt: now() } : r)) };
-      setBatch(done);
-      save(done);
-      const bad = results.filter((x) => !x.ok);
-      if (bad.length) setProblem(`${bad.length} message${bad.length > 1 ? 's' : ''} non envoyé${bad.length > 1 ? 's' : ''} : ${bad[0].error ?? 'erreur'}. ${voiceOn ? 'Vous pouvez réessayer ci-dessous.' : 'Vous pouvez les envoyer à la main ci-dessous.'}`);
+      let cur: Campaign = c;
+      const errors: string[] = [];
+      const markSent = (to: string) => { cur = { ...cur, status: 'envoyee', recipients: cur.recipients.map((r) => (r.whatsapp === to ? { ...r, sentAt: now() } : r)) }; setBatch(cur); };
+      if (voiceOn) {
+        // Chaque personne reçoit sa propre note vocale (son nom, sa localité, la date) : le serveur traduit, crée la voix et envoie.
+        setBatch(cur);
+        const queue = [...targets];
+        const worker = async () => {
+          for (let r = queue.shift(); r; r = queue.shift()) {
+            try {
+              const { results } = await call<{ results: Res[] }>('POST', '/whatsapp/send', { messages: [{ to: r.whatsapp, voiceText: textFor(r) }] });
+              if (results[0]?.ok) markSent(r.whatsapp);
+              else errors.push(`${r.name} : ${results[0]?.error ?? 'erreur'}`);
+            } catch (e) {
+              errors.push(`${r.name} : ${(e as Error).message}`);
+            }
+          }
+        };
+        await Promise.all([worker(), worker(), worker()]);
+      } else {
+        const { results } = await call<{ results: Res[] }>('POST', '/whatsapp/send', { messages: targets.map((r) => ({ to: r.whatsapp, text: textFor(r) })) });
+        results.filter((x) => x.ok).forEach((x) => markSent(x.to));
+        results.filter((x) => !x.ok).forEach((x) => errors.push(x.error ?? 'erreur'));
+        if (!results.some((x) => x.ok)) setBatch(cur);
+      }
+      save(cur);
+      if (errors.length) setProblem(`${errors.length} message${errors.length > 1 ? 's' : ''} non envoyé${errors.length > 1 ? 's' : ''} : ${errors[0]}. ${voiceOn ? 'Vous pouvez réessayer ci-dessous.' : 'Vous pouvez les envoyer à la main ci-dessous.'}`);
     } catch (e) {
       setProblem((e as Error).message);
       setBatch(c);
@@ -217,45 +203,17 @@ export default function Messages() {
               <button role="radio" aria-checked={!voiceOn} className={'pill big' + (!voiceOn ? ' on' : '')} onClick={() => setVoiceOn(false)}>{!voiceOn ? <Check size={17} /> : <MessageCircle size={17} />} Par écrit</button>
               <button role="radio" aria-checked={voiceOn} disabled={!voiceOk} className={'pill big' + (voiceOn ? ' on' : '')} onClick={() => setVoiceOn(true)}>{voiceOn ? <Check size={17} /> : <Volume2 size={17} />} En note vocale dioula</button>
             </div>
-            <span className="tiny">{!voiceOk ? 'La note vocale sera disponible dès que la voix Djelia sera activée sur le serveur. Pour l’instant, les messages partent par écrit.' : voiceOn ? 'Chaque personne reçoit uniquement la note vocale, pas le texte. Traduit en bambara, proche du dioula.' : 'Chaque personne reçoit le message écrit.'}</span>
-            {voiceOn ? (
-              <>
-                <div className="notice warn"><span>Une traduction automatique peut se tromper. Faites relire le texte par une personne qui parle la langue avant de créer l’audio.</span></div>
-                {!chosenLocs.length ? <span className="tiny" style={{ fontSize: 15 }}>Choisissez d’abord une localité.</span> : null}
-                {chosenLocs.map((l) => {
-                  const v = voices[l];
-                  const src = spoken(text, l, dateFr);
-                  const stale = Boolean(v?.bam) && v.src !== src;
-                  return (
-                    <div key={l} className="card" style={{ padding: 16, display: 'grid', gap: 10 }}>
-                      <b>{l}</b>
-                      <span className="tiny" style={{ fontSize: 14 }}>En français : {src}</span>
-                      <button className="btn ghost" disabled={v?.busy === 'translate'} onClick={() => translate(l)}><Languages size={18} /> {v?.busy === 'translate' ? 'Traduction…' : v?.bam ? 'Traduire à nouveau' : 'Traduire en langue locale'}</button>
-                      {v?.bam ? (
-                        <>
-                          <textarea className="input" rows={4} value={v.bam} aria-label={`Texte en langue locale pour ${l}`} onChange={(e) => patchVoice(l, { bam: e.target.value, audio: null })} />
-                          {stale ? <div className="notice warn"><span>Le message a changé depuis la traduction. Traduisez à nouveau.</span></div> : null}
-                          <button className="btn primary" disabled={v.busy === 'speak' || stale || !v.bam.trim()} onClick={() => speak(l)}><Volume2 size={18} /> {v.busy === 'speak' ? 'Création de l’audio…' : v.audio ? 'Refaire l’audio' : 'Valider le texte et créer l’audio'}</button>
-                        </>
-                      ) : null}
-                      {v?.audio && !stale ? <audio controls src={`data:${v.mime.split(';')[0]};base64,${v.audio}`} style={{ width: '100%' }} /> : null}
-                      {v?.error ? <div className="notice warn"><span>{v.error}</span></div> : null}
-                    </div>
-                  );
-                })}
-              </>
-            ) : null}
+            <span className="tiny">{!voiceOk ? 'La note vocale sera disponible dès que la voix Djelia sera activée sur le serveur. Pour l’instant, les messages partent par écrit.' : voiceOn ? 'Chaque personne reçoit uniquement une note vocale avec son nom, pas le texte. Traduite automatiquement en bambara, proche du dioula.' : 'Chaque personne reçoit le message écrit.'}</span>
           </div>
         ) : null}
 
         {!batch ? (
           <div className="action">
             {auto ? (
-              <button className="btn wa xl" disabled={!chosen.length || text.trim().length < 10 || busy || !voicesReady} onClick={() => sendAll()}>{voiceOn ? <Volume2 size={22} /> : <Send size={22} />} {busy ? 'Envoi…' : `${voiceOn ? 'Envoyer la note vocale à' : 'Envoyer à'} ${chosen.length || '…'} personne${chosen.length > 1 ? 's' : ''}`}</button>
+              <button className="btn wa xl" disabled={!chosen.length || text.trim().length < 10 || busy} onClick={() => sendAll()}>{voiceOn ? <Volume2 size={22} /> : <Send size={22} />} {busy ? (voiceOn ? 'Création des notes vocales…' : 'Envoi…') : `${voiceOn ? 'Envoyer la note vocale à' : 'Envoyer à'} ${chosen.length || '…'} personne${chosen.length > 1 ? 's' : ''}`}</button>
             ) : (
               <button className="btn wa xl" disabled={!chosen.length || text.trim().length < 10} onClick={prepare}><MessageCircle size={22} /> Envoyer à {chosen.length || '…'} personne{chosen.length > 1 ? 's' : ''}</button>
             )}
-            {voiceOn && !voicesReady ? <span className="tiny">Créez l’audio pour chaque localité avant d’envoyer.</span> : null}
             {!auto && !DEMO ? <span className="tiny">Envoi par clic : WhatsApp s’ouvre pour chaque personne avec le message prêt. L’envoi en un seul clic s’active avec WhatsApp Business.</span> : null}
           </div>
         ) : (
