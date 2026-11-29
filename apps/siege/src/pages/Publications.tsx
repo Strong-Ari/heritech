@@ -12,7 +12,7 @@ export default function Publications() {
   const posts = useSiege((s) => s.posts);
   const accounts = useSiege((s) => s.accounts);
   const role = useAuth((s) => s.user?.role);
-  const canPublish = DEMO || role === 'communication' || role === 'admin';
+  const canPublish = DEMO || role !== 'geologue';
 
   const byTime = (a: Post, b: Post) => a.publishAt.localeCompare(b.publishAt);
   const toCheck = posts.filter((p) => p.status === 'a_valider').sort(byTime);

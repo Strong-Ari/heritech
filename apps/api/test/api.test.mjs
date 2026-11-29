@@ -80,7 +80,7 @@ ok((await call('GET', '/villages', null, kouame)).body.length === 5, '5 villages
   const later = new Date(Date.now() + 864e5).toISOString();
   const sp = { id: 'p-9', accounts: ['fb-1'], kind: 'affiche', template: 'chiffre', headline: 'Une semaine', figure: '42', caption: 'Texte', status: 'a_valider', publishAt: later };
   ok((await call('PUT', '/posts/p-9', sp, kouame)).status === 200, 'le superviseur propose une publication');
-  ok((await call('PUT', '/posts/p-9', { ...sp, status: 'planifie' }, kouame)).status === 403, 'seule la communication valide une publication');
+  ok((await call('PUT', '/posts/p-9', { ...sp, status: 'planifie' }, kouame)).status === 200, 'le superviseur peut aussi valider une publication');
   ok((await call('PUT', '/posts/p-8', { ...sp, id: 'p-8', accounts: [] }, bamba)).status === 400, 'au moins un réseau');
   ok((await call('PUT', '/posts/p-8', { ...sp, id: 'p-8', caption: 'x'.repeat(2300) }, bamba)).status === 400, 'texte trop long pour Instagram refusé');
   const acc = (await call('GET', '/social/accounts', null, bamba)).body;
@@ -118,7 +118,7 @@ ok((await call('GET', '/villages', null, kouame)).body.length === 5, '5 villages
   const tk = (await req('POST', '/auth/login', { username: 'bamba', password: 'heritech2026' })).body.token;
   const sup = (await req('POST', '/auth/login', { username: 'kouame', password: 'heritech2026' })).body.token;
 
-  ok((await req('GET', '/social/connect', null, sup)).status === 403, 'le superviseur ne connecte pas les comptes');
+  ok((await req('GET', '/social/connect', null, sup)).status === 200, 'le superviseur peut aussi connecter les comptes');
   const { url } = (await req('GET', '/social/connect', null, tk)).body;
   const state = new URL(url).searchParams.get('state');
   ok(url.startsWith('https://www.facebook.com/') && url.includes('instagram_content_publish') && url.includes(encodeURIComponent('https://api.lea.test/api/v1/social/callback')), 'lien « Se connecter avec Facebook »');
@@ -137,7 +137,7 @@ ok((await call('GET', '/villages', null, kouame)).body.length === 5, '5 villages
   ok((await req('POST', '/posts/p-1/publish', null, tk)).status === 409, 'pas de publication sans image');
   ok((await req('PUT', '/posts/p-1/media', { mime: 'text/html', data: jpg }, tk)).status === 400, 'format de média refusé');
   ok((await req('PUT', '/posts/p-1/media', { mime: 'image/jpeg', data: jpg }, tk)).status === 200, 'affiche envoyée au serveur');
-  ok((await req('POST', '/posts/p-1/publish', null, sup)).status === 403, 'le superviseur ne publie pas');
+  ok((await call('POST', '/posts/p-1/publish', null, koffi)).status !== 200, 'un géologue ne publie pas');
   const before = meta.length;
   const pub = (await req('POST', '/posts/p-1/publish', null, tk)).body;
   const calls = meta.slice(before);

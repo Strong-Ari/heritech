@@ -10,7 +10,7 @@ export default function Comptes() {
   const enabled = useSiege((s) => s.socialEnabled);
   const load = useSiege((s) => s.load);
   const role = useAuth((s) => s.user?.role);
-  const canManage = role === 'communication' || role === 'admin';
+  const canManage = role !== 'geologue';
   const [params, setParams] = useSearchParams();
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -80,7 +80,7 @@ export default function Comptes() {
         {DEMO ? (
           <p className="muted">Mode démo : les comptes sont fictifs et rien n’est publié.</p>
         ) : !canManage ? (
-          <p className="muted">Seule la communication peut connecter les comptes.</p>
+          <p className="muted">Ce compte ne peut pas connecter les réseaux.</p>
         ) : enabled ? (
           <button className="btn fb lg" disabled={busy} onClick={connect}>{fb.length ? 'Reconnecter avec Facebook' : 'Se connecter avec Facebook'}</button>
         ) : (

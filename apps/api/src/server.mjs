@@ -192,9 +192,7 @@ export function createApp(db, { fetchFn = fetch, env = process.env } = {}) {
     if (table === 'posts') {
       const prev = (await one('select data from public.posts where id = $1', [id]))?.data;
       if (prev?.status === 'publie') fail(409, 'Publication déjà en ligne : elle ne peut plus être modifiée');
-      const canValidate = ['communication', 'admin'].includes(user.role);
       if (!['a_valider', 'planifie'].includes(body.status)) fail(400, 'État inconnu');
-      if (body.status === 'planifie' && prev?.status !== 'planifie' && !canValidate) fail(403, 'Seule la communication valide les publications');
       if (!Array.isArray(body.accounts) || !body.accounts.length) fail(400, 'Choisissez Facebook, Instagram ou les deux');
       if (Number.isNaN(Date.parse(body.publishAt ?? ''))) fail(400, 'Date de publication invalide');
       if (String(body.caption ?? '').length > 2200) fail(400, 'Texte trop long (2200 caractères au plus pour Instagram)');
@@ -344,7 +342,7 @@ export function createApp(db, { fetchFn = fetch, env = process.env } = {}) {
 
   // ───── réseaux sociaux : Facebook et Instagram (voir social.mjs) ─────
   const social = createSocial({ db, env, fetchFn, log, now, fail });
-  const COMMS = ['communication', 'admin'];
+  const COMMS = STAFF; // tous les comptes du siège peuvent connecter, publier et valider
 
   // ───── signalements publics ─────
   const hits = new Map();

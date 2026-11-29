@@ -24,7 +24,7 @@ export default function Reseaux() {
   const campaigns = useSiege((s) => s.campaigns);
   const accounts = useSiege((s) => s.accounts);
   const role = useAuth((s) => s.user?.role);
-  const canPublish = DEMO || role === 'communication' || role === 'admin';
+  const canPublish = DEMO || role !== 'geologue';
 
   // Chiffres du terrain, pour remplir l'affiche en un clic.
   const soil = received(points).filter((p) => p.kind === 'prelevement');
