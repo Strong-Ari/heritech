@@ -93,6 +93,37 @@ ok((await call('POST', '/whatsapp/send', { messages: [{ to: '0700000001', text: 
   ok(rs.results[0].ok && sent.length === 1 && sent[0].body.to === '2250700000001' && sent[0].url.includes('/123/messages') && !rs.results[1].ok, 'envoi WhatsApp via l’API Cloud (simulée) : numéro normalisé, invalide refusé');
   mock.close();
 }
+ok((await call('POST', '/voice/translate', { text: 'Bonjour' }, bamba)).status === 503, 'voix refusée proprement sans clé Djelia');
+{
+  const calls = [];
+  const fake = async (url, o) => {
+    calls.push({ url, o });
+    if (url.includes('api.djelia.cloud') && url.endsWith('/chat/completions')) return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'I ni ce' } }] }) };
+    if (url.includes('api.djelia.cloud') && url.endsWith('/audio/speech')) return { ok: true, status: 200, arrayBuffer: async () => (JSON.parse(o.body).response_format === 'opus' ? Buffer.from('OggS-voix') : Buffer.from('ID3-audio')) };
+    if (url.endsWith('/media')) return { ok: true, status: 200, json: async () => ({ id: 'media-1' }) };
+    return { ok: true, status: 200, json: async () => ({}) };
+  };
+  const voice = createApp(await openDb({ memory: true }), { env: { WHATSAPP_TOKEN: 't', WHATSAPP_PHONE_ID: '123', DJELIA_API_KEY: 'k' }, fetchFn: fake });
+  await new Promise((r) => voice.listen(0, r));
+  const b3 = `http://localhost:${voice.address().port}/api/v1`;
+  const tk3 = (await (await fetch(b3 + '/auth/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ username: 'bamba', password: 'heritech2026' }) })).json()).token;
+  const post = async (p, b) => ({ status: 0, body: null, ...(await (async () => { const x = await fetch(b3 + p, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + tk3 }, body: JSON.stringify(b) }); return { status: x.status, body: await x.json() }; })()) });
+  ok((await (await fetch(b3 + '/whatsapp/status', { headers: { authorization: 'Bearer ' + tk3 } })).json()).voice === true, 'état : voix activée avec la clé Djelia');
+  let v = await post('/voice/translate', { text: 'Bonjour. Une équipe passera.' });
+  ok(v.status === 200 && v.body.text === 'I ni ce' && JSON.parse(calls.at(-1).o.body).djelia.target_language === 'bam_Latn', 'traduction français vers bambara');
+  ok((await post('/voice/translate', { text: '' })).status === 400, 'texte vide refusé');
+  v = await post('/voice/speak', { text: 'I ni ce' });
+  ok(v.status === 200 && Buffer.from(v.body.audio, 'base64').toString() === 'OggS-voix' && v.body.mime.startsWith('audio/ogg') && JSON.parse(calls.at(-1).o.body).voice === 'moussa', 'voix : note vocale ogg/opus renvoyée en base64');
+  const before = calls.length;
+  v = await post('/whatsapp/send', { audios: { Kouassikro: { data: Buffer.from('OggS-voix').toString('base64'), mime: 'audio/ogg; codecs=opus' } }, messages: [{ to: '07 00 00 00 01', audio: 'Kouassikro' }, { to: '07 00 00 00 02', audio: 'Kouassikro' }, { to: '07 00 00 00 03', text: 'Par écrit' }] });
+  const sent = calls.slice(before);
+  const sentMsgs = sent.filter((c) => c.url.endsWith('/messages')).map((c) => JSON.parse(c.o.body));
+  ok(v.body.results.every((x) => x.ok) && sent.filter((c) => c.url.endsWith('/media')).length === 1 && sentMsgs.length === 3 && sentMsgs.filter((x) => x.type === 'audio').length === 2 && sentMsgs.filter((x) => x.type === 'text').length === 1 && sentMsgs.filter((x) => x.type === 'audio').every((x) => x.audio.id === 'media-1'), 'chaque personne reçoit soit la note vocale, soit le texte, jamais les deux');
+  ok(sent.find((c) => c.url.endsWith('/media')).o.body.get('type') === 'audio/ogg', 'audio déposé chez WhatsApp au format note vocale (ogg)');
+  v = await post('/whatsapp/send', { messages: [{ to: '07 00 00 00 01', audio: 'inconnue' }] });
+  ok(v.body.results[0].ok === false && /Audio/.test(v.body.results[0].error), 'audio manquant : erreur claire, rien n’est envoyé');
+  voice.close();
+}
 ok((await call('GET', '/reports', null, kouame)).body.length === 1, 'superviseur lit les signalements');
 ok((await call('GET', '/reports')).status === 401, 'signalements non publics');
 ok((await call('GET', '/activity', null, kouame)).body.length >= 4, 'journal d’activité alimenté');

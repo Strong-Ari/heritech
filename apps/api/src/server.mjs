@@ -9,6 +9,7 @@
 //   PUT  /api/v1/contacts/:id | campaigns/:id | posts/:id          (siège)
 //   DELETE /api/v1/contacts/:id                                    (siège)
 //   GET  /api/v1/whatsapp/status | POST /api/v1/whatsapp/send      (siège) envoi WhatsApp Business
+//   POST /api/v1/voice/translate | voice/speak                    (siège) message en langue locale (Djelia)
 //   POST /api/v1/public/reports        (public) signalement du site
 import { createServer } from 'node:http';
 import { randomBytes, randomUUID, scryptSync, timingSafeEqual } from 'node:crypto';
@@ -207,29 +208,101 @@ export function createApp(db, { fetchFn = fetch, env = process.env } = {}) {
     if (!waEnabled()) fail(503, 'Envoi WhatsApp automatique non activé sur le serveur');
     const list = Array.isArray(body.messages) ? body.messages : [];
     if (!list.length || list.length > 100) fail(400, 'Entre 1 et 100 messages par envoi');
+    const graph = `https://graph.facebook.com/v21.0/${env.WHATSAPP_PHONE_ID}`;
+    const authz = { authorization: `Bearer ${env.WHATSAPP_TOKEN}` };
+
+    // Versions audio (une par localité) : déposées une seule fois chez WhatsApp, puis envoyées à chaque personne.
+    const audios = body.audios && typeof body.audios === 'object' ? body.audios : {};
+    const mediaIds = new Map();
+    const mediaFailed = new Map();
+    for (const [key, a] of Object.entries(audios).slice(0, 20)) {
+      try {
+        const bytes = Buffer.from(String(a?.data ?? ''), 'base64');
+        if (!bytes.length || bytes.length > 12e6) throw new Error('Audio vide ou trop gros');
+        // ogg/opus : WhatsApp l'affiche comme une vraie note vocale ; mp3 : simple fichier audio.
+        const mime = String(a?.mime ?? '').startsWith('audio/ogg') ? 'audio/ogg' : 'audio/mpeg';
+        const form = new FormData();
+        form.append('messaging_product', 'whatsapp');
+        form.append('type', mime);
+        form.append('file', new Blob([bytes], { type: mime }), mime === 'audio/ogg' ? 'message.ogg' : 'message.mp3');
+        const r = await fetchFn(`${graph}/media`, { method: 'POST', headers: authz, body: form });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || !j.id) throw new Error(j?.error?.message ?? `Erreur ${r.status}`);
+        mediaIds.set(key, j.id);
+      } catch (e) {
+        mediaFailed.set(key, e.message);
+      }
+    }
+
+    const post = (payload) => fetchFn(`${graph}/messages`, { method: 'POST', headers: { ...authz, 'content-type': 'application/json' }, body: JSON.stringify({ messaging_product: 'whatsapp', ...payload }) });
     const results = [];
     for (const m of list) {
       const to = cleanPhone(m?.to);
       const text = String(m?.text ?? '').trim();
-      if (!to || text.length < 2 || text.length > 4000) {
-        results.push({ to: m?.to ?? null, ok: false, error: 'Numéro ou texte invalide' });
+      // Un message part soit par écrit, soit en note vocale : jamais les deux.
+      const voice = Boolean(m?.audio);
+      if (!to || (!voice && (text.length < 2 || text.length > 4000))) {
+        results.push({ to: m?.to ?? null, ok: false, error: voice ? 'Numéro invalide' : 'Numéro ou texte invalide' });
         continue;
       }
       try {
-        const r = await fetchFn(`https://graph.facebook.com/v21.0/${env.WHATSAPP_PHONE_ID}/messages`, {
-          method: 'POST',
-          headers: { authorization: `Bearer ${env.WHATSAPP_TOKEN}`, 'content-type': 'application/json' },
-          body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'text', text: { body: text, preview_url: false } }),
-        });
+        if (voice && !mediaIds.has(m.audio)) {
+          results.push({ to, ok: false, voice: true, error: `Audio non envoyé : ${mediaFailed.get(m.audio) ?? 'audio introuvable'}` });
+          continue;
+        }
+        const r = await post(voice ? { to, type: 'audio', audio: { id: mediaIds.get(m.audio) } } : { to, type: 'text', text: { body: text, preview_url: false } });
         const j = await r.json().catch(() => ({}));
-        results.push(r.ok ? { to, ok: true } : { to, ok: false, error: j?.error?.message ?? `Erreur ${r.status}` });
+        results.push(r.ok ? { to, ok: true, ...(voice ? { voice: true } : {}) } : { to, ok: false, ...(voice ? { voice: true } : {}), error: j?.error?.message ?? `Erreur ${r.status}` });
       } catch {
         results.push({ to, ok: false, error: 'WhatsApp injoignable' });
       }
     }
     const n = results.filter((x) => x.ok).length;
-    if (n) await log(user.name, `${n} message${n > 1 ? 's' : ''} WhatsApp envoyé${n > 1 ? 's' : ''}`);
+    const nv = results.filter((x) => x.ok && x.voice).length;
+    if (n) await log(user.name, `${n - nv ? `${n - nv} message${n - nv > 1 ? 's' : ''} écrit${n - nv > 1 ? 's' : ''}` : ''}${n - nv && nv ? ' et ' : ''}${nv ? `${nv} note${nv > 1 ? 's' : ''} vocale${nv > 1 ? 's' : ''} en langue locale` : ''} WhatsApp envoyé${n > 1 ? 's' : ''}`);
     return { results };
+  }
+
+  // ───── langue locale : traduction et voix (Djelia, bambara) ─────
+  // Actif seulement si DJELIA_API_KEY est défini. Le bambara est proche du dioula mais ce n'est pas la même langue :
+  // le texte traduit est toujours relu au siège avant de créer l'audio.
+  const voiceEnabled = () => Boolean(env.DJELIA_API_KEY);
+  const djelia = async (path, payload) => {
+    if (!voiceEnabled()) fail(503, 'Voix en langue locale non activée sur le serveur');
+    let r;
+    try {
+      r = await fetchFn(`${env.DJELIA_BASE_URL ?? 'https://api.djelia.cloud/openai/v1'}${path}`, { method: 'POST', headers: { authorization: `Bearer ${env.DJELIA_API_KEY}`, 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+    } catch {
+      fail(502, 'Djelia injoignable, réessayez dans un instant');
+    }
+    if (!r.ok) {
+      const j = await r.json().catch(() => ({}));
+      fail(502, r.status === 401 ? 'Clé Djelia refusée' : r.status === 402 ? 'Crédit Djelia épuisé' : (j?.error?.message ?? `Djelia a répondu ${r.status}`));
+    }
+    return r;
+  };
+  const voiceText = (body) => {
+    const t = String(body?.text ?? '').trim();
+    if (t.length < 2 || t.length > 1000) fail(400, 'Le texte doit faire entre 2 et 1000 caractères');
+    return t;
+  };
+  async function translateToLocal(body) {
+    const r = await djelia('/chat/completions', { model: 'banjugu-1', messages: [{ role: 'user', content: voiceText(body) }], djelia: { source_language: 'fra_Latn', target_language: 'bam_Latn' } });
+    const j = await r.json().catch(() => ({}));
+    const out = String(j?.choices?.[0]?.message?.content ?? '').trim();
+    if (!out) fail(502, 'Djelia n’a rien renvoyé');
+    return { text: out, language: 'bambara' };
+  }
+  async function speakLocal(body) {
+    const input = voiceText(body);
+    // On demande d'abord de l'ogg/opus (vraie note vocale WhatsApp). Si Djelia renvoie autre chose, on se rabat sur le mp3.
+    let r = await djelia('/audio/speech', { model: 'jifili-1', input, voice: 'moussa', response_format: 'opus' });
+    let bytes = Buffer.from(await r.arrayBuffer());
+    if (bytes.length && bytes.subarray(0, 4).toString('latin1') === 'OggS') return { audio: bytes.toString('base64'), mime: 'audio/ogg; codecs=opus' };
+    r = await djelia('/audio/speech', { model: 'jifili-1', input, voice: 'moussa', response_format: 'mp3' });
+    bytes = Buffer.from(await r.arrayBuffer());
+    if (!bytes.length) fail(502, 'Djelia n’a renvoyé aucun son');
+    return { audio: bytes.toString('base64'), mime: 'audio/mpeg' };
   }
 
   // ───── signalements publics ─────
@@ -301,7 +374,9 @@ export function createApp(db, { fetchFn = fetch, env = process.env } = {}) {
       if (m('POST', /^\/api\/v1\/points\/validate$/)) return send(200, await validate(user, body));
       if ((r = m('POST', /^\/api\/v1\/points\/([^/]+)\/fix$/))) return send(200, await requestFix(user, decodeURIComponent(r[1]), body));
       if (m('GET', /^\/api\/v1\/villages$/)) return send(200, await docs('select data from public.villages'));
-      if (m('GET', /^\/api\/v1\/whatsapp\/status$/)) return send(200, { enabled: waEnabled() });
+      if (m('GET', /^\/api\/v1\/whatsapp\/status$/)) return send(200, { enabled: waEnabled(), voice: voiceEnabled() });
+      if (m('POST', /^\/api\/v1\/voice\/translate$/)) return send(200, await translateToLocal(body));
+      if (m('POST', /^\/api\/v1\/voice\/speak$/)) return send(200, await speakLocal(body));
       if (m('POST', /^\/api\/v1\/whatsapp\/send$/)) return send(200, await waSend(user, body));
       if (m('GET', /^\/api\/v1\/contacts$/)) return send(200, await docs("select data from public.contacts order by data->>'locality', data->>'name'"));
       if ((r = m('PUT', /^\/api\/v1\/contacts\/([^/]+)$/))) return send(200, await saveDoc(user, 'contacts', decodeURIComponent(r[1]), body, STAFF));
