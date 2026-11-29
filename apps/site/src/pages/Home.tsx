@@ -1,9 +1,9 @@
 import { Link } from 'react-router-dom';
-import { ArrowRight, Box, Phone } from 'lucide-react';
+import { Footprints, Phone } from 'lucide-react';
 import { Flyover, CAMERAS } from '~/components/Flyover';
-import { stats } from '~/data';
+import { centre, stats } from '~/data';
 import { CHAPTERS } from '~/pages/Visite';
-import { useReveal } from '~/components/reveal';
+import { useMotion } from '~/components/motion';
 
 const NEWS = [
   { date: '18 novembre 2026', figure: `${stats.grid} %`, title: 'La campagne de géochimie avance à Anta Mining', text: 'Plus de la moitié de la grille de prélèvement est réalisée. Chaque échantillon est géolocalisé et vérifié au siège le jour même.' },
@@ -11,77 +11,83 @@ const NEWS = [
   { date: '6 novembre 2026', figure: '0', title: 'Le terrain passe au numérique', text: 'Les géologues remplissent leurs fiches sur tablette, même sans réseau. Le siège reçoit les données sans ressaisie.' },
 ];
 
+const dms = (v: number, pos: string, neg: string) => {
+  const a = Math.abs(v), d = Math.floor(a), m = Math.round((a - d) * 60);
+  return `${d}°${String(m).padStart(2, '0')}′ ${v >= 0 ? pos : neg}`;
+};
+
 export default function Home() {
-  useReveal();
+  useMotion();
+  const wide = window.innerWidth > 960;
   return (
     <>
       <div className="hero">
-        <Flyover initial={window.innerWidth > 900 ? CAMERAS.hero : { ...CAMERAS.hero, zoom: 13.9, pitch: 55 }} spin interactive={false} showGrid labels={false} padding={() => (window.innerWidth > 900 ? { left: window.innerWidth * 0.48 } : { bottom: window.innerHeight * 0.62 })} />
+        <div className="map"><Flyover initial={wide ? CAMERAS.hero : { ...CAMERAS.hero, zoom: 13.9, pitch: 55 }} spin interactive={false} showGrid labels={false} padding={() => (wide ? { left: window.innerWidth * 0.5 } : { bottom: window.innerHeight * 0.55 })} /></div>
         <div className="shade" />
+        <div className="coords">
+          <b>Permis Anta Mining</b>
+          <span className="num">{dms(centre[1], 'N', 'S')}, {dms(centre[0], 'E', 'O')}</span><br />
+          Bongouanou, Côte d’Ivoire
+        </div>
         <div className="content">
           <div className="wrap">
-            <div className="inner">
-              <div className="badge"><span className="dot" />Permis de recherche de Bongouanou</div>
-              <h1>Explorer le sous-sol, <em>en toute transparence</em></h1>
-              <p>Le projet Anta Mining vu du ciel, suivi au jour le jour par nos géologues, et partagé avec les localités qui l’entourent.</p>
-              <div className="ctas">
-                <Link to="/visiter" className="btn light"><Box size={19} /> Visiter</Link>
-                <Link to="/communautes" className="btn line">Informations pour les localités</Link>
-              </div>
+            <h1 className="display"><span className="ln"><span>Explorer le sous-sol,</span></span><span className="ln"><span>en toute transparence</span></span></h1>
+            <p>Le permis Anta Mining vu du ciel sur son vrai relief, suivi au jour le jour par nos géologues et partagé avec les localités qui l’entourent.</p>
+            <div className="ctas">
+              <Link to="/visiter" className="btn light"><Footprints size={19} /> Visiter le site</Link>
+              <Link to="/communautes" className="btn line">Informations pour les localités</Link>
             </div>
           </div>
         </div>
-        <a className="scroll-hint" href="#projet" aria-label="Découvrir le projet"><span /></a>
-        <div className="caption">Vue réelle du permis : imagerie satellite sur le relief</div>
-      </div>
-
-      <div className="band">
-        <div className="wrap">
-          <div className="figures">
-            <div><div className="v">{stats.grid} %</div><div className="l">de la grille de prélèvement réalisée</div></div>
-            <div><div className="v">{stats.samples}</div><div className="l">échantillons de sol tracés du terrain au laboratoire</div></div>
-            <div><div className="v">{stats.outcrops}</div><div className="l">affleurements cartographiés</div></div>
-            <div><div className="v">{stats.villages}</div><div className="l">localités informées avant chaque passage</div></div>
+        <div className="figbar">
+          <div className="wrap">
+            <div className="f"><span className="v" data-count={stats.grid} data-suffix=" %">{stats.grid} %</span><span className="l">de la grille de prélèvement réalisée</span></div>
+            <div className="f"><span className="v" data-count={stats.samples}>{stats.samples}</span><span className="l">échantillons tracés du terrain au laboratoire</span></div>
+            <div className="f"><span className="v" data-count={stats.outcrops}>{stats.outcrops}</span><span className="l">affleurements cartographiés</span></div>
+            <div className="f"><span className="v" data-count={stats.villages}>{stats.villages}</span><span className="l">localités prévenues avant chaque passage</span></div>
           </div>
-          <div className="note">Chiffres de démonstration, calculés à partir des fiches reçues des tablettes.</div>
         </div>
       </div>
 
       <section id="projet">
-        <div className="wrap">
-          <div className="eyebrow">Notre façon de travailler</div>
-          <h2 className="title" style={{ maxWidth: 760 }}>Une seule information, du terrain à la localité</h2>
-          <div className="steps">
-            <div className="step"><div className="n">01</div><h3>Sur le terrain</h3><p>Les géologues saisissent leurs fiches sur tablette, avec la position GPS, même loin de tout réseau. Rien ne se perd entre le carnet et le bureau.</p></div>
-            <div className="step"><div className="n">02</div><h3>Au siège</h3><p>Le superviseur vérifie chaque fiche le jour même, sur la carte du permis, puis la verse dans la base de LEA et les logiciels des géologues.</p></div>
-            <div className="step"><div className="n">03</div><h3>Avec les localités</h3><p>Avant chaque passage d’équipe, les chefs et les relais sont prévenus par SMS et par message vocal, dans leur langue.</p></div>
+        <div className="wrap method">
+          <div className="head">
+            <span className="kicker" data-a="fade">Notre façon de travailler</span>
+            <h2 className="title" data-a="title"><span>Une seule information, du terrain à la localité</span></h2>
+            <p className="lead" data-a="up">Ce que le géologue note dans la fosse est ce que le siège valide et ce que la localité voisine apprend. Sans ressaisie entre les trois.</p>
+          </div>
+          <div className="steps"><div data-a="rule" style={{ height: 1, background: "var(--ink)", marginTop: -1 }} />
+            <div className="step" data-a="up"><div className="n">1</div><div><h3>Sur le terrain</h3><p>Les géologues saisissent leurs fiches sur tablette, avec la position GPS, même loin de tout réseau. Rien ne se perd entre le carnet et le bureau.</p></div></div>
+            <div className="step" data-a="up"><div className="n">2</div><div><h3>Au siège</h3><p>Le superviseur vérifie chaque fiche le jour même, sur la carte du permis, puis la verse dans la base de LEA et les logiciels des géologues.</p></div></div>
+            <div className="step" data-a="up"><div className="n">3</div><div><h3>Avec les localités</h3><p>Avant chaque passage d’équipe, les chefs et les relais sont prévenus par SMS et par message vocal, dans leur langue.</p></div></div>
           </div>
         </div>
       </section>
 
-      <section className="tour">
-        <div className="wrap tour-grid">
-          <div className="frame">
+      <section>
+        <div className="wrap tour">
+          <div className="frame" data-a="clip">
             <Flyover initial={CAMERAS.overview} interactive={false} spin />
           </div>
           <div>
-            <div className="eyebrow" style={{ color: 'var(--yellow)' }}>Visite 3D</div>
-            <h2 className="title">Survolez le permis comme si vous y étiez</h2>
-            <ol>{CHAPTERS.slice(0, 5).map((c) => <li key={c.id}>{c.title}</li>)}</ol>
-            <Link to="/visite" className="btn light">Commencer la visite <ArrowRight size={18} /></Link>
+            <span className="kicker" data-a="fade">Survol 3D</span>
+            <h2 className="title" data-a="title"><span>Le permis vu du ciel, sur son vrai relief</span></h2>
+            <ol>{CHAPTERS.slice(0, 5).map((c) => <li key={c.id} data-a="up">{c.title}</li>)}</ol>
+            <Link to="/visite" className="link">Commencer le survol</Link>
           </div>
         </div>
       </section>
 
-      <section className="grey">
+      <section className="stone">
         <div className="wrap">
-          <div className="eyebrow">Actualités</div>
-          <h2 className="title">Nouvelles du terrain</h2>
+          <span className="kicker" data-a="fade">Actualités</span>
+          <h2 className="title" data-a="title"><span>Nouvelles du terrain</span></h2>
           <div className="news">
             {NEWS.map((n) => (
-              <article key={n.title}>
-                <div className="vis"><b>{n.figure}</b></div>
-                <div className="body"><time>{n.date}</time><h3>{n.title}</h3><p>{n.text}</p></div>
+              <article key={n.title} data-a="up">
+                <time>{n.date}</time>
+                <div><h3>{n.title}</h3><p>{n.text}</p></div>
+                <div className="fig">{n.figure}</div>
               </article>
             ))}
           </div>
@@ -91,15 +97,15 @@ export default function Home() {
       <section>
         <div className="wrap community">
           <div>
-            <div className="eyebrow">Vous habitez près du permis ?</div>
-            <h2 className="title">Vous êtes prévenus avant chaque passage</h2>
-            <p className="lead">Dates des prochains travaux, questions sur les prélèvements, champ ou piste abîmés : tout passe par la ligne localités et le chef de votre localité.</p>
-            <Link to="/communautes" className="btn blue" style={{ marginTop: 24 }}>Voir les prochains passages <ArrowRight size={18} /></Link>
+            <span className="kicker" data-a="fade">Vous habitez près du permis ?</span>
+            <h2 className="title" data-a="title"><span>Vous êtes prévenus avant chaque passage</span></h2>
+            <p className="lead" data-a="up">Dates des prochains travaux, questions sur les prélèvements, champ ou piste abîmés : tout passe par la ligne localités et le chef de votre localité.</p>
           </div>
-          <div className="card">
-            <div className="row" style={{ display: 'flex', gap: 10, alignItems: 'center', color: 'var(--ink-soft)' }}><Phone size={18} /> Ligne localités, appel gratuit</div>
-            <div className="phone">07 00 00 00 00</div>
-            <div style={{ color: 'var(--ink-soft)' }}>Du lundi au samedi, de 7 h à 18 h. En français, agni, baoulé et dioula.</div>
+          <div className="line-card" data-a="up">
+            <div className="meta"><Phone size={18} /> Ligne localités, appel gratuit</div>
+            <div className="phone" data-a="title"><span>07 00 00 00 00</span></div>
+            <p style={{ color: 'var(--ink-2)', margin: '0 0 26px' }}>Du lundi au samedi, de 7 h à 18 h. En français, agni, baoulé et dioula.</p>
+            <Link to="/communautes" className="link">Voir les prochains passages</Link>
           </div>
         </div>
       </section>

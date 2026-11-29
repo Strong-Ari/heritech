@@ -20,7 +20,7 @@ function Layout({ children, footer = true }: { children: React.ReactNode; footer
   return (
     <>
       <Header />
-      <main>{children}</main>
+      <main className={footer ? undefined : 'pad'}>{children}</main>
       {footer ? <Footer /> : null}
     </>
   );

@@ -34,7 +34,7 @@ export default function Visite() {
     <div className="visit">
       <Flyover ref={map} initial={CHAPTERS[0].cam} />
       <div className="panel">
-        <div style={{ color: 'var(--yellow)', fontWeight: 600, fontSize: 14 }}>Visite 3D, permis Anta Mining</div>
+        <div style={{ color: 'var(--yellow)', fontWeight: 600, fontSize: 14 }}>Survol 3D du permis Anta Mining</div>
         <h1 style={{ marginTop: 8 }}>{CHAPTERS[i].title}</h1>
         <p style={{ color: 'rgba(255,255,255,.82)', fontSize: 16, margin: '12px 0 0' }}>{CHAPTERS[i].text}</p>
         <div className="chapters">
