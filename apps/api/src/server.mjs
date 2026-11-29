@@ -252,11 +252,15 @@ export function createApp(db, { fetchFn = fetch, env = process.env } = {}) {
       try {
         let mediaId = m?.audio ? mediaIds.get(m.audio) : null;
         if (voiceText) {
+          let step = 'traduction Djelia';
           try {
-            const sp = await speakLocal({ text: (await translateToLocal({ text: voiceText })).text });
+            const bam = (await translateToLocal({ text: voiceText })).text;
+            step = 'voix Djelia';
+            const sp = await speakLocal({ text: bam });
+            step = 'dépôt de l’audio chez WhatsApp';
             mediaId = await upload(Buffer.from(sp.audio, 'base64'), sp.mime);
           } catch (e) {
-            results.push({ to, ok: false, voice: true, error: `Note vocale non créée : ${e.message}` });
+            results.push({ to, ok: false, voice: true, error: `Note vocale non créée (${step}) : ${e.message}` });
             continue;
           }
         } else if (voice && !mediaId) {
@@ -279,18 +283,19 @@ export function createApp(db, { fetchFn = fetch, env = process.env } = {}) {
   // ───── langue locale : traduction et voix (Djelia, bambara) ─────
   // Actif seulement si DJELIA_API_KEY est défini. Le bambara est proche du dioula mais ce n'est pas la même langue :
   // le texte traduit est toujours relu au siège avant de créer l'audio.
-  const voiceEnabled = () => Boolean(env.DJELIA_API_KEY);
+  const djeliaKey = () => String(env.DJELIA_API_KEY ?? '').trim().replace(/^["']+|["']+$/g, '').trim();
+  const voiceEnabled = () => Boolean(djeliaKey());
   const djelia = async (path, payload) => {
     if (!voiceEnabled()) fail(503, 'Voix en langue locale non activée sur le serveur');
     let r;
     try {
-      r = await fetchFn(`${env.DJELIA_BASE_URL ?? 'https://api.djelia.cloud/openai/v1'}${path}`, { method: 'POST', headers: { authorization: `Bearer ${env.DJELIA_API_KEY}`, 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+      r = await fetchFn(`${env.DJELIA_BASE_URL ?? 'https://api.djelia.cloud/openai/v1'}${path}`, { method: 'POST', headers: { authorization: `Bearer ${djeliaKey()}`, 'content-type': 'application/json' }, body: JSON.stringify(payload) });
     } catch {
       fail(502, 'Djelia injoignable, réessayez dans un instant');
     }
     if (!r.ok) {
       const j = await r.json().catch(() => ({}));
-      fail(502, r.status === 401 ? 'Clé Djelia refusée' : r.status === 402 ? 'Crédit Djelia épuisé' : (j?.error?.message ?? `Djelia a répondu ${r.status}`));
+      fail(502, `Djelia (code ${r.status}) : ${r.status === 401 ? 'clé refusée' : r.status === 402 ? 'crédit épuisé' : (j?.error?.message ?? j?.detail ?? 'erreur')}`);
     }
     return r;
   };
