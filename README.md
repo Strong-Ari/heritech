@@ -133,8 +133,14 @@ Le géologue arrive sur la carte satellite de son permis. Tout ce dont il a beso
 
 <p align="center"><img src="docs/images/site-visite.jpg" alt="Visite 3D : la zone décapée et le bas-fond" width="100%" /></p>
 
-> [!TIP]
-> Les **vues au sol à 360°** s’ajouteront à la visite à partir des photos panoramiques du site (camp, tranchée, zone décapée, bas-fond).
+- **Visiter à pied** (`/visiter`, puis « Entrer sur le site ») : on marche dans le site d’orpaillage reconstitué d’après la visite d’immersion. Le camp en latérite (abri des cuves, groupe électrogène, conteneurs, pick-up, pelle garée), la piste, la fosse en gradins avec ses couches (latérite, graviers, roche altérée), l’eau jaune chargée de sédiments, les tas de déblais, la zone décapée, puis la forêt dense et les collines dans la brume.
+  - **Textures réelles** : les sols, écorces, feuilles, herbes et le ciel viennent de photos (Poly Haven, licence CC0). Les sols se mélangent selon le relief, sans répétition visible ; les parois de la fosse montrent les couches à l’horizontale.
+  - **Végétation** : environ 16 000 arbres (fromagers à contreforts, arbres de canopée, palmiers à huile, bananiers, sous-bois), vrais en 3D près du visiteur et en « imposteurs » au loin ; herbe animée par le vent qui s’écarte quand on marche dedans.
+  - **Lumière** : ciel HDR réel, soleil avec ombres, eau qui reflète le ciel, brume humide sur l’horizon.
+  - **Vidéos du terrain** : 7 points jaunes dans la scène. Près d’un point, on regarde la vidéo filmée à cet endroit pendant l’immersion, et la séquence correspondante du reportage « Au cœur de LEA » (YouTube).
+  - **Qualité** haute, moyenne ou basse (menu en haut à gauche) ; la page propose de baisser si l’appareil peine.
+
+Le code de cette visite est dans [`apps/site/public/terrain`](apps/site/public/terrain) : `js/monde.js` (relief et zones), `js/sol.js` (textures du sol), `js/arbres.js` (arbres), `js/vegetation.js`, `js/decor.js`, `js/eau.js`, `js/ciel.js` et `js/main.js` (rendu, déplacement, vidéos).
 
 ---
 
@@ -297,7 +303,7 @@ Polices : **Krona One** pour les titres et **Kumbh Sans** pour le texte, comme s
 - [x] API du siège et base de données Supabase (`/api/v1/sync/push` et `/pull`), comptes et rôles
 - [ ] Envoi des photos au serveur (elles restent sur la tablette pour l'instant)
 - [ ] Envoi réel des SMS et appels vocaux par un opérateur ivoirien
-- [ ] Vues au sol à 360° dans la visite
+- [x] Visite à pied réaliste du site, avec les vidéos tournées pendant l’immersion
 - [ ] APK de l’appli (EAS Build) : carte satellite hors ligne, lecture IA sans réseau, base chiffrée
 - [ ] Listes de codes officielles de LEA à la place des codes proposés (régolithe, paysage, type de sol, humidité, quartz, roche)
 

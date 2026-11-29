@@ -10,3 +10,4 @@ web-build/
 data/
 *.db
 *.db-*
+.scratch/

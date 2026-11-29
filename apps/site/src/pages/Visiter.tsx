@@ -100,7 +100,7 @@ export default function Visiter() {
 
       {walk ? (
         <div style={{ position: 'absolute', inset: 0, zIndex: 20, background: '#10151a' }}>
-          <iframe title="Visite du site" src={`/terrain/index.html?lieu=${walk}`} allow="fullscreen" style={{ width: '100%', height: '100%', border: 0, display: 'block' }} />
+          <iframe title="Visite du site" src={`/terrain/index.html?lieu=${walk}`} allow="fullscreen; autoplay; encrypted-media; picture-in-picture" style={{ width: '100%', height: '100%', border: 0, display: 'block' }} />
           <button className="btn light sm" onClick={() => setWalk(null)} style={{ position: 'absolute', right: 16, top: 16, zIndex: 21, border: 0, cursor: 'pointer' }}>
             <ArrowLeft size={17} /> Retour à la carte
           </button>

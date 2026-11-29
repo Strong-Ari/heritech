@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Pause, Play } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { Footprints, Pause, Play } from 'lucide-react';
 import { Flyover, CAMERAS, type Camera, type FlyoverHandle } from '~/components/Flyover';
 import { centre, stripped, lowland } from '~/data';
 
@@ -43,7 +44,7 @@ export default function Visite() {
               <b>{ch.title}</b>
             </button>
           ))}
-          <div className="ground">Vues au sol à 360° : elles s’ajouteront ici à partir des photos panoramiques prises sur le site.</div>
+          <Link to="/visiter" className="ground" style={{ display: 'flex', gap: 10, alignItems: 'center', color: '#fff', textDecoration: 'none' }}><Footprints size={18} style={{ flex: 'none', color: 'var(--yellow)' }} /> Marcher sur le site en 3D, avec les vidéos tournées pendant l’immersion</Link>
         </div>
         <div className="controls">
           <button className="btn light sm" onClick={() => setPlaying((p) => !p)}>{playing ? <Pause size={17} /> : <Play size={17} />} {playing ? 'Pause' : 'Visite guidée'}</button>

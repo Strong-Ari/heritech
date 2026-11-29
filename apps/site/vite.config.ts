@@ -9,6 +9,8 @@ export default defineConfig({
   // Les sources partagées viennent de apps/terrain, dont le tsconfig dépend d'expo (non installé au build web).
   esbuild: { tsconfigRaw: '{}' },
   server: { port: 5174 },
+  // La visite à pied (public/terrain) charge three.js elle-même : Vite ne doit pas analyser ses imports.
+  optimizeDeps: { entries: ['index.html'] },
   preview: { port: 4174 },
   resolve: {
     alias: {
