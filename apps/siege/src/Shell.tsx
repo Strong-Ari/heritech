@@ -54,10 +54,6 @@ export function Shell() {
       <aside className={'side' + (open ? ' open' : '')} onClick={() => setOpen(false)}>
         <div className="brand">
           <img src="/brand/lea-mark.png" alt="Lagune Exploration Afrique" />
-          <div>
-            <b>HeriTech</b>
-            <span>Siège, Lagune Exploration Afrique</span>
-          </div>
         </div>
         <div className="group">Exploration</div>
         {nav.map(({ to, label, Icon, end, count }) => (
@@ -87,7 +83,6 @@ export function Shell() {
           Visite du site
         </a>
         <div className="me">
-          <div className="av">{name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</div>
           <div>
             {name}
             <small>{ROLE[user?.role ?? 'superviseur']}</small>
