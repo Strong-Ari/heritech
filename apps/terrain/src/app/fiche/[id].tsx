@@ -41,7 +41,7 @@ export default function FicheDetail() {
     return (
       <Page header={<Header back title="Fiche introuvable" />}>
         <T>Cette fiche n’existe plus sur la tablette. Elle a peut-être été supprimée avant l’envoi.</T>
-        <Button label="Revenir à la carte" onPress={() => router.replace('/carte')} />
+        <Button label="Revenir à l’accueil" onPress={() => router.replace('/accueil')} />
       </Page>
     );
   }

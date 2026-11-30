@@ -16,14 +16,14 @@ export function T({ children, style, kind = 'body', numberOfLines }: { children:
 }
 
 export const textStyles = StyleSheet.create({
-  hero: { fontFamily: font.display, fontSize: type.hero, color: color.ink, letterSpacing: -0.5, lineHeight: 42 },
-  title: { fontFamily: font.display, fontSize: type.title, color: color.ink, letterSpacing: -0.3, lineHeight: 31 },
-  heading: { fontFamily: font.display, fontSize: 17, color: color.lea, lineHeight: 24 },
-  body: { fontFamily: font.body, fontSize: type.body, color: color.ink, lineHeight: 26 },
-  strong: { fontFamily: font.semibold, fontSize: type.body, color: color.ink, lineHeight: 26 },
-  soft: { fontFamily: font.body, fontSize: type.small, color: color.inkSoft, lineHeight: 22 },
-  label: { fontFamily: font.semibold, fontSize: type.label, color: color.inkSoft, lineHeight: 20 },
-  en: { fontFamily: font.body, fontSize: 14, color: color.inkMute, lineHeight: 18 },
+  hero: { fontFamily: font.display, fontSize: type.hero, color: color.ink, letterSpacing: -0.4, lineHeight: 34 },
+  title: { fontFamily: font.display, fontSize: type.title, color: color.ink, letterSpacing: -0.3, lineHeight: 28 },
+  heading: { fontFamily: font.display, fontSize: type.heading, color: color.ink, lineHeight: 22 },
+  body: { fontFamily: font.body, fontSize: type.body, color: color.ink, lineHeight: 23 },
+  strong: { fontFamily: font.semibold, fontSize: type.body, color: color.ink, lineHeight: 23 },
+  soft: { fontFamily: font.body, fontSize: type.small, color: color.inkSoft, lineHeight: 20 },
+  label: { fontFamily: font.semibold, fontSize: type.label, color: color.inkSoft, lineHeight: 19 },
+  en: { fontFamily: font.body, fontSize: 12, color: color.inkMute, lineHeight: 16 },
   numeral: { fontFamily: font.display, fontSize: type.numeral, color: color.ink, fontVariant: ['tabular-nums'], letterSpacing: -0.5 },
   mono: { fontFamily: font.semibold, fontSize: type.body, color: color.ink, fontVariant: ['tabular-nums'] },
 });
@@ -53,19 +53,19 @@ export function Button({ label, onPress, kind = 'primary', icon, disabled, loadi
       ]}
     >
       {loading ? <ActivityIndicator color={s.text.color as string} /> : icon}
-      <Text style={[btn.text, size === 'l' && { fontSize: 18 }, s.text]}>{label}</Text>
+      <Text style={[btn.text, size === 'l' && { fontSize: 16 }, s.text]}>{label}</Text>
     </Pressable>
   );
 }
 
 const btn = {
   base: { minHeight: touch.min, borderRadius: radius.input, paddingHorizontal: space.l, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.s } as ViewStyle,
-  text: { fontFamily: font.bold, fontSize: 17 } as TextStyle,
+  text: { fontFamily: font.semibold, fontSize: 15 } as TextStyle,
   disabled: { opacity: 0.45 } as ViewStyle,
   primary: { box: { backgroundColor: color.lea }, pressed: { backgroundColor: color.leaDeep }, text: { color: color.paper } },
-  secondary: { box: { backgroundColor: color.paper, borderWidth: 1.5, borderColor: color.ruleStrong }, pressed: { backgroundColor: color.ground }, text: { color: color.lea } },
+  secondary: { box: { backgroundColor: color.leaTint }, pressed: { backgroundColor: '#D3E2F0' }, text: { color: color.lea } },
   quiet: { box: { backgroundColor: 'transparent' }, pressed: { backgroundColor: color.ground }, text: { color: color.lea } },
-  danger: { box: { backgroundColor: color.paper, borderWidth: 2, borderColor: color.laterite }, pressed: { backgroundColor: color.lateriteTint }, text: { color: color.laterite } },
+  danger: { box: { backgroundColor: color.lateriteTint }, pressed: { backgroundColor: '#F3D3C9' }, text: { color: color.laterite } },
   blue: { box: { backgroundColor: color.lea }, pressed: { backgroundColor: color.leaDeep }, text: { color: color.paper } },
   night: { box: { backgroundColor: color.night }, pressed: { backgroundColor: color.nightSoft }, text: { color: color.paper } },
 } as Record<string, any>;
@@ -101,8 +101,8 @@ export function TextField({ value, onChangeText, placeholder, multiline, keyboar
       onBlur={() => setFocus(false)}
       style={[
         {
-          minHeight: multiline ? 110 : touch.min,
-          borderWidth: 2,
+          minHeight: multiline ? 100 : touch.min,
+          borderWidth: 1.5,
           borderColor: focus ? color.lea : color.rule,
           borderRadius: radius.input,
           backgroundColor: color.paper,
@@ -134,7 +134,7 @@ export function Stepper({ value, onChange, step = 1, min = 0, max = 9999, unit, 
   return (
     <View style={{ flexDirection: 'row', alignItems: 'stretch', gap: space.s }}>
       <StepBtn label="−" onPress={() => bump(-step)} />
-      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', borderWidth: 2, borderColor: color.rule, borderRadius: radius.input, backgroundColor: color.paper, paddingHorizontal: space.m }}>
+      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', borderWidth: 1.5, borderColor: color.rule, borderRadius: radius.input, backgroundColor: color.paper, paddingHorizontal: space.m }}>
         <TextInput
           value={text}
           keyboardType="decimal-pad"
@@ -143,7 +143,7 @@ export function Stepper({ value, onChange, step = 1, min = 0, max = 9999, unit, 
             const n = parseFloat(t.replace(',', '.'));
             onChange(Number.isFinite(n) ? n : null);
           }}
-          style={{ flex: 1, minWidth: 0, width: '100%', fontFamily: font.bold, fontSize: 24, color: color.ink, minHeight: touch.min, fontVariant: ['tabular-nums'] }}
+          style={{ flex: 1, minWidth: 0, width: '100%', fontFamily: font.bold, fontSize: 20, color: color.ink, minHeight: touch.min, fontVariant: ['tabular-nums'] }}
           placeholder="0"
           placeholderTextColor={color.inkMute}
         />
@@ -156,8 +156,8 @@ export function Stepper({ value, onChange, step = 1, min = 0, max = 9999, unit, 
 
 function StepBtn({ label, onPress }: { label: string; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label === '+' ? 'Augmenter' : 'Diminuer'} onPress={onPress} style={({ pressed }) => ({ width: touch.min + 8, minHeight: touch.min, borderRadius: radius.input, backgroundColor: pressed ? color.lea : color.leaTint, alignItems: 'center', justifyContent: 'center' })}>
-      {({ pressed }) => <Text style={{ fontFamily: font.bold, fontSize: 30, color: pressed ? color.paper : color.lea, marginTop: -2 }}>{label}</Text>}
+    <Pressable accessibilityRole="button" accessibilityLabel={label === '+' ? 'Augmenter' : 'Diminuer'} onPress={onPress} style={({ pressed }) => ({ width: touch.min, minHeight: touch.min, borderRadius: radius.input, backgroundColor: pressed ? color.lea : color.leaTint, alignItems: 'center', justifyContent: 'center' })}>
+      {({ pressed }) => <Text style={{ fontFamily: font.bold, fontSize: 24, color: pressed ? color.paper : color.lea, marginTop: -2 }}>{label}</Text>}
     </Pressable>
   );
 }
@@ -182,7 +182,7 @@ export function Choices({ items, value, onChange, columns = 3, swatches }: { ite
                 onChange(on ? '' : it.code);
               }}
               style={({ pressed }) => ({
-                minHeight: touch.min + 8,
+                minHeight: touch.min,
                 borderRadius: radius.input,
                 borderWidth: 1.5,
                 borderColor: on ? color.lea : color.rule,
@@ -194,10 +194,10 @@ export function Choices({ items, value, onChange, columns = 3, swatches }: { ite
                 gap: space.m,
               })}
             >
-              {swatches && it.swatch ? <View style={{ width: 30, height: 30, borderRadius: 4, backgroundColor: it.swatch, borderWidth: on ? 2 : 1, borderColor: on ? color.paper : 'rgba(0,0,0,0.18)' }} /> : null}
+              {swatches && it.swatch ? <View style={{ width: 24, height: 24, borderRadius: 6, backgroundColor: it.swatch, borderWidth: on ? 2 : 1, borderColor: on ? color.paper : 'rgba(0,0,0,0.18)' }} /> : null}
               <View style={{ flex: 1 }}>
-                <Text style={{ fontFamily: font.bold, fontSize: 15, color: on ? color.paper : color.ink, letterSpacing: 0.3 }}>{it.code}</Text>
-                <Text style={{ fontFamily: font.medium, fontSize: 15, color: on ? color.paper : color.inkSoft, marginTop: 2 }} numberOfLines={2}>
+                <Text style={{ fontFamily: font.bold, fontSize: 13, color: on ? color.paper : color.ink, letterSpacing: 0.3 }}>{it.code}</Text>
+                <Text style={{ fontFamily: font.medium, fontSize: 14, color: on ? color.paper : color.inkSoft, marginTop: 2 }} numberOfLines={2}>
                   {it.fr}
                 </Text>
               </View>
@@ -220,8 +220,8 @@ export function Toggle({ label, value, onChange, hint }: { label: string; value:
       }}
       style={{ flexDirection: 'row', alignItems: 'center', gap: space.m, minHeight: touch.min, paddingVertical: space.s }}
     >
-      <View style={{ width: 32, height: 32, borderRadius: radius.input, borderWidth: 2, borderColor: value ? color.lea : color.ruleStrong, backgroundColor: value ? color.lea : color.paper, alignItems: 'center', justifyContent: 'center' }}>
-        {value ? <Check size={20} color={color.paper} strokeWidth={3} /> : null}
+      <View style={{ width: 26, height: 26, borderRadius: 8, borderWidth: 2, borderColor: value ? color.lea : color.ruleStrong, backgroundColor: value ? color.lea : color.paper, alignItems: 'center', justifyContent: 'center' }}>
+        {value ? <Check size={16} color={color.paper} strokeWidth={3} /> : null}
       </View>
       <View style={{ flex: 1 }}>
         <T kind="strong">{label}</T>
@@ -236,8 +236,8 @@ export function Toggle({ label, value, onChange, hint }: { label: string; value:
 export function Section({ children, style, title }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; title?: string }) {
   const L = useLayout();
   return (
-    <View style={[{ backgroundColor: color.paper, borderRadius: radius.sheet, padding: L.compact ? space.l : space.xl, gap: space.m }, shadow.card, style]}>
-      {title ? <Text style={{ fontFamily: font.display, fontSize: L.compact ? 16 : 18, color: color.lea, marginBottom: space.xs }}>{title}</Text> : null}
+    <View style={[{ backgroundColor: color.paper, borderRadius: radius.sheet, padding: L.compact ? space.l : space.xl, gap: space.m, borderWidth: 1, borderColor: color.rule }, style]}>
+      {title ? <Text style={{ fontFamily: font.display, fontSize: 16, color: color.ink, marginBottom: space.xs }}>{title}</Text> : null}
       {children}
     </View>
   );
@@ -264,9 +264,9 @@ export function Notice({ tone, text }: { tone: 'warn' | 'ok' | 'info'; text: str
   const map = { warn: [color.lateriteTint, color.laterite, CircleAlert], ok: [color.forestTint, color.forest, CircleCheck], info: [color.leaTint, color.lea, Info] } as const;
   const [bg, fg, Icon] = map[tone];
   return (
-    <View style={{ flexDirection: 'row', gap: space.m, backgroundColor: bg, borderRadius: radius.block, padding: space.l, borderLeftWidth: 4, borderLeftColor: fg }}>
-      <Icon size={22} color={fg} />
-      <Text style={{ flex: 1, fontFamily: font.medium, fontSize: 16, color: color.ink, lineHeight: 23 }}>{text}</Text>
+    <View style={{ flexDirection: 'row', gap: space.m, backgroundColor: bg, borderRadius: radius.block, padding: space.m, alignItems: 'flex-start' }}>
+      <Icon size={18} color={fg} style={{ marginTop: 2 }} />
+      <Text style={{ flex: 1, fontFamily: font.medium, fontSize: 14, color: color.ink, lineHeight: 20 }}>{text}</Text>
     </View>
   );
 }

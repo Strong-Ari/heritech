@@ -76,7 +76,7 @@ export default function Plus() {
             </T>
             <T kind="soft" style={{ color: 'rgba(255,255,255,0.85)' }}>{mine} fiches saisies sur {site.name}.</T>
           </View>
-          <Button kind="night" style={L.compact ? { alignSelf: 'stretch', flexBasis: '100%' } : undefined} label="Verrouiller" icon={<Lock size={20} color={color.paper} />} onPress={() => { lock(); router.replace('/login'); }} />
+          <Button kind="blue" style={[{ backgroundColor: 'rgba(255,255,255,0.16)' }, L.compact ? { alignSelf: 'stretch', flexBasis: '100%' } : undefined]} label="Verrouiller" icon={<Lock size={18} color={color.paper} />} onPress={() => { lock(); router.replace('/login'); }} />
         </View>
 
         {/* Account at HQ: needed once, with network. After that the tablet syncs by itself. */}
