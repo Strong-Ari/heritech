@@ -76,6 +76,18 @@ export async function openDb({ url = process.env.DATABASE_URL, memory = false } 
   }
   // Le schéma n'est créé qu'une fois (le rôle de l'API n'est pas propriétaire des tables de Supabase).
   if (!(await db.query("select to_regclass('public.geo_points') as t")).rows[0].t) await db.exec(readFileSync(resolve(apiDir, 'schema.sql'), 'utf8'));
+  // Tables ajoutées après la première mise en ligne : créées si elles manquent.
+  const later = {
+    social_accounts: 'create table if not exists public.social_accounts (id text primary key, data jsonb not null, updated_at text not null); alter table public.social_accounts enable row level security;',
+    post_media: 'create table if not exists public.post_media (post_id text primary key, token text not null unique, mime text not null, bytes bytea not null, created_at text not null); alter table public.post_media enable row level security;',
+  };
+  for (const [t, sql] of Object.entries(later)) {
+    try {
+      if (!(await db.query(`select to_regclass('public.${t}') as t`)).rows[0].t) await db.exec(sql);
+    } catch (e) {
+      console.warn(`Table ${t} non créée :`, e.message);
+    }
+  }
   // Identifiant de cette base : si le serveur repart d'une base vide, les tablettes le voient et renvoient leurs fiches.
   await db.query("insert into public.info (k, v) values ('epoch', $1) on conflict (k) do nothing", [randomBytes(8).toString('hex')]);
   await seed(db);

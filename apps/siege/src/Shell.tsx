@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
-import { ClipboardCheck, ExternalLink, LayoutDashboard, Map, Megaphone, Menu, MessageCircle, Table2, Users } from 'lucide-react';
+import { AtSign, CalendarDays, ClipboardCheck, ExternalLink, LayoutDashboard, Map, Megaphone, Menu, MessageCircle, Table2, Users } from 'lucide-react';
 import { useEffect } from 'react';
 import { useSiege } from '~/store';
 import { DEMO, useAuth } from '~/api';
@@ -35,7 +35,12 @@ export function Shell() {
   const nav2 = [
     { to: '/relais', label: 'Relais communautaires', Icon: Users },
     { to: '/messages', label: 'Messages WhatsApp', Icon: MessageCircle },
-    { to: '/contenus', label: 'Contenus réseaux', Icon: Megaphone },
+  ];
+  const toValidate = useSiege((s) => s.posts.filter((p) => p.status === 'a_valider').length);
+  const nav3 = [
+    { to: '/reseaux', label: 'Publier', Icon: Megaphone, end: true },
+    { to: '/reseaux/publications', label: 'Publications', Icon: CalendarDays, count: toValidate },
+    { to: '/reseaux/comptes', label: 'Comptes', Icon: AtSign },
   ];
   return (
     <div className="shell">
@@ -49,10 +54,6 @@ export function Shell() {
       <aside className={'side' + (open ? ' open' : '')} onClick={() => setOpen(false)}>
         <div className="brand">
           <img src="/brand/lea-mark.png" alt="Lagune Exploration Afrique" />
-          <div>
-            <b>HeriTech</b>
-            <span>Siège, Lagune Exploration Afrique</span>
-          </div>
         </div>
         <div className="group">Exploration</div>
         {nav.map(({ to, label, Icon, end, count }) => (
@@ -69,12 +70,19 @@ export function Shell() {
             {label}
           </NavLink>
         ))}
+        <div className="group">Réseaux sociaux</div>
+        {nav3.map(({ to, label, Icon, end, count }) => (
+          <NavLink key={to} to={to} end={end} className={({ isActive }) => 'nav' + (isActive ? ' on' : '')}>
+            <Icon size={19} />
+            {label}
+            {count ? <span className="count">{count}</span> : null}
+          </NavLink>
+        ))}
         <a className="nav" href={`${SITE_URL}/visite`} target="_blank" rel="noreferrer">
           <ExternalLink size={19} />
           Visite du site
         </a>
         <div className="me">
-          <div className="av">{name.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()}</div>
           <div>
             {name}
             <small>{ROLE[user?.role ?? 'superviseur']}</small>

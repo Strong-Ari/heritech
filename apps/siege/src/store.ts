@@ -3,6 +3,7 @@ import { MISSIONS, SITE, seedPoints } from '@/data/seed';
 import type { GeoPoint } from '@/domain/types';
 import { toLatLon } from '@/domain/geo';
 import { DEMO, call } from '~/api';
+import type { Design, MediaKind, SocialAccount } from '~/social';
 
 /**
  * Prototype state of the HQ platform. In production it comes from the API
@@ -54,16 +55,24 @@ export interface Campaign {
   createdAt: string;
 }
 
-export type Network = 'linkedin' | 'facebook' | 'instagram';
+/** Une publication pour Facebook et/ou Instagram. */
 export interface Post {
   id: string;
-  network: Network;
+  accounts: string[]; // comptes connectés où publier
+  kind: MediaKind; // affiche ou vidéo
+  design: Design; // de quoi refaire l'affiche ou la vidéo à l'identique
+  thumb?: string; // vignette JPEG
   template: string;
   headline: string;
   figure: string;
   caption: string;
-  status: 'brouillon' | 'a_valider' | 'planifie' | 'publie';
-  date: string;
+  status: 'a_valider' | 'planifie' | 'publie';
+  publishAt: string; // date et heure de mise en ligne (ISO)
+  author?: string;
+  createdAt?: string;
+  published?: Record<string, { at: string; link?: string }>; // par compte, tenu par le serveur
+  errors?: Record<string, string>; // par compte, dernière erreur
+  failedAt?: string;
 }
 
 export interface Activity {
@@ -97,18 +106,21 @@ interface State {
   load: () => Promise<void>;
   campaigns: Campaign[];
   posts: Post[];
+  accounts: SocialAccount[];
+  socialEnabled: boolean; // connexion Facebook configurée sur le serveur
   activity: Activity[];
   validate: (ids: string[]) => void;
   requestFix: (id: string, comment: string) => void;
   saveCampaign: (c: Campaign) => void;
   saveContact: (c: Contact) => void;
   deleteContact: (id: string) => void;
-  savePost: (p: Post) => void;
+  savePost: (p: Post, what?: string) => void;
+  deletePost: (id: string) => void;
   reset: () => void;
 }
 
 const KEY = 'heritech-siege-v1';
-const EMPTY = { points: [] as GeoPoint[], contacts: [] as Contact[], campaigns: [] as Campaign[], posts: [] as Post[], activity: [] as Activity[] };
+const EMPTY = { points: [] as GeoPoint[], contacts: [] as Contact[], campaigns: [] as Campaign[], posts: [] as Post[], accounts: [] as SocialAccount[], socialEnabled: false, activity: [] as Activity[] };
 const now = () => new Date().toISOString();
 const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -134,14 +146,18 @@ const initialCampaigns: Campaign[] = [
   },
 ];
 
-const initialPosts: Post[] = [
-  { id: 'p-1', network: 'linkedin', template: 'avancement', headline: 'Campagne de géochimie à Anta Mining', figure: '60 %', caption: 'La grille de prélèvement du permis d’Anta Mining est faite à 60 %. Chaque échantillon est géolocalisé sur tablette et validé au siège le jour même.', status: 'publie', date: '2026-11-18' },
+const initialPosts: Post[] = [];
+
+// Mode démo seulement : comptes fictifs, rien n'est publié pour de vrai.
+const initialAccounts: SocialAccount[] = [
+  { id: 'fb-demo', network: 'facebook', name: 'Lagune Exploration Afrique' },
+  { id: 'ig-demo', network: 'instagram', name: '@lagune.exploration' },
 ];
 
 function load() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return JSON.parse(raw) as Pick<State, 'points' | 'contacts' | 'campaigns' | 'posts' | 'activity'>;
+    if (raw) return JSON.parse(raw) as Partial<Pick<State, 'points' | 'contacts' | 'campaigns' | 'posts' | 'accounts' | 'activity'>>;
   } catch {}
   return null;
 }
@@ -151,6 +167,7 @@ const fresh = () => ({
   contacts: initialContacts,
   campaigns: initialCampaigns,
   posts: initialPosts,
+  accounts: initialAccounts,
   activity: [
     { id: 'a1', at: '2026-11-18T17:40:00.000Z', who: 'Tablette TAB-E4-01', what: '22 fiches reçues de l’équipe E4' },
     { id: 'a2', at: '2026-11-18T16:05:00.000Z', who: PEOPLE.supervisor, what: 'Correction demandée sur ANT-E3-023' },
@@ -162,9 +179,9 @@ export const useSiege = create<State>((set, get) => {
   const saved = load();
   const persist = () => {
     if (!DEMO) return;
-    const { points, contacts, campaigns, posts, activity } = get();
+    const { points, contacts, campaigns, posts, accounts, activity } = get();
     try {
-      localStorage.setItem(KEY, JSON.stringify({ points, contacts, campaigns, posts, activity }));
+      localStorage.setItem(KEY, JSON.stringify({ points, contacts, campaigns, posts, accounts, activity }));
     } catch {}
   };
   const log = (what: string) => [{ id: uid(), at: now(), who: PEOPLE.supervisor, what }, ...get().activity].slice(0, 60);
@@ -175,19 +192,20 @@ export const useSiege = create<State>((set, get) => {
       return get().load();
     });
   return {
-    ...(DEMO ? saved ?? fresh() : EMPTY),
+    ...(DEMO ? { ...fresh(), ...saved, posts: (saved?.posts ?? []).filter((p) => p.design && p.publishAt), accounts: initialAccounts, socialEnabled: false } : EMPTY),
     error: null,
     load: async () => {
       if (DEMO) return;
       try {
-        const [points, contacts, campaigns, posts, activity] = await Promise.all([
+        const [points, contacts, campaigns, posts, accounts, activity] = await Promise.all([
           call<GeoPoint[]>('GET', '/points'),
           call<Contact[]>('GET', '/contacts'),
           call<Campaign[]>('GET', '/campaigns'),
           call<Post[]>('GET', '/posts'),
+          call<{ enabled: boolean; accounts: SocialAccount[] }>('GET', '/social/accounts').catch(() => ({ enabled: false, accounts: [] as SocialAccount[] })), // serveur pas encore à jour
           call<Activity[]>('GET', '/activity'),
         ]);
-        set({ points, contacts, campaigns, posts, activity, error: null });
+        set({ points, contacts, campaigns, posts: posts.filter((p) => p.design && p.publishAt), accounts: accounts.accounts, socialEnabled: accounts.enabled, activity, error: null });
       } catch (e) {
         set({ error: (e as Error).message });
       }
@@ -226,10 +244,15 @@ export const useSiege = create<State>((set, get) => {
       set({ contacts: get().contacts.filter((x) => x.id !== id) });
       persist();
     },
-    savePost: (p) => {
+    savePost: (p, what) => {
       if (!DEMO) void remote(call('PUT', `/posts/${encodeURIComponent(p.id)}`, p));
       const exists = get().posts.some((x) => x.id === p.id);
-      set({ posts: exists ? get().posts.map((x) => (x.id === p.id ? p : x)) : [p, ...get().posts] });
+      set({ posts: exists ? get().posts.map((x) => (x.id === p.id ? p : x)) : [p, ...get().posts], activity: what ? log(what) : get().activity });
+      persist();
+    },
+    deletePost: (id) => {
+      if (!DEMO) void remote(call('DELETE', `/posts/${encodeURIComponent(id)}`));
+      set({ posts: get().posts.filter((x) => x.id !== id) });
       persist();
     },
     reset: () => {
