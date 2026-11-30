@@ -71,10 +71,9 @@ main.pad { padding-top: 84px; }
 /* ───── accueil : le film du drone dans un grand panneau arrondi ───── */
 .hero { position: relative; margin: 10px; height: calc(100svh - 20px); min-height: 640px; max-height: 1040px; border-radius: var(--r); overflow: hidden; background: var(--navy) center / cover no-repeat; color: #fff; isolation: isolate; }
 .hero .film { position: absolute; inset: 0; overflow: hidden; z-index: -2; }
-.hero .film img, .hero .film .yt { position: absolute; left: 50%; top: 50%; width: max(100%, 177.78vh); height: max(100%, 56.25vw); transform: translate(-50%, -50%) scale(var(--zoom, 1.32)); object-fit: cover; border: 0; pointer-events: none; transition: opacity 1.2s; }
-.hero .film .yt { opacity: 0; transition: opacity .5s; }
+.hero .film img, .hero .film .yt { position: absolute; left: 50%; top: 50%; width: max(100%, 177.78vh); height: max(100%, 56.25vw); transform: translate(-50%, -50%) scale(var(--zoom, 1.04)); object-fit: cover; border: 0; pointer-events: none; transition: opacity 1.2s; }
+.hero .film .yt { opacity: 0; transition: opacity 1s; }
 .hero .film.playing .yt { opacity: 1; }
-.hero .film.playing .yt.cut { opacity: 0; transition: opacity .12s; }
 .hero .shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(6, 38, 67, .78) 0%, rgba(6, 38, 67, .35) 46%, rgba(6, 38, 67, 0) 70%), linear-gradient(0deg, rgba(6, 38, 67, .75) 0%, rgba(6, 38, 67, 0) 40%); }
 .hero .content { position: absolute; left: 0; right: 0; bottom: clamp(36px, 6vh, 70px); }
 .hero .content .wrap { max-width: none; padding: 0 clamp(28px, 5vw, 80px); }
