@@ -18,7 +18,7 @@ export function Header() {
   return (
     <header className={'top' + (overlay ? '' : ' solid') + (hidden ? ' hide' : '')}>
       <div className="wrap">
-        <Link to="/" aria-label="Accueil"><img src="/brand/lea-logo-dark.png" alt="Lagune Exploration Afrique" /></Link>
+        <Link to="/" aria-label="Accueil"><img className="logo-light" src="/brand/lea-logo-dark.png" alt="Lagune Exploration Afrique" /><img className="logo-dark" src="/brand/lea-logo.png" alt="Lagune Exploration Afrique" /></Link>
         <nav>
           <NavLink to="/" end className="hide-sm">Le projet</NavLink>
           <NavLink to="/visite" className="hide-sm">Survol 3D</NavLink>
@@ -33,6 +33,7 @@ export function Header() {
 export function Footer() {
   return (
     <footer>
+      <div className="wordmark" aria-hidden="true">HeriTech</div>
       <div className="wrap">
         <div className="close">
           <h2 data-a="title"><span>Le chantier d’Anta Mining, comme si vous y marchiez.</span></h2>

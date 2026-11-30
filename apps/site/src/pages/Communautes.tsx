@@ -38,9 +38,9 @@ export default function Communautes() {
 
   return (
     <>
-      <section className="on-dark page-head">
+      <section className="page-head">
         <div className="wrap">
-          <span className="kicker" data-a="fade">Pour les localités voisines du permis</span>
+          <span className="kicker light" data-a="fade">Pour les localités voisines du permis</span>
           <h1 className="display" data-a="title" style={{ maxWidth: '10em', fontSize: 'clamp(40px, 5.6vw, 88px)' }}><span>Savoir qui passe, quand, et pourquoi</span></h1>
           <p className="lead" data-a="up">LEA prévient les localités avant chaque passage d’équipe sur le permis Anta Mining. Vous pouvez aussi poser vos questions et signaler un problème.</p>
         </div>
@@ -67,10 +67,10 @@ export default function Communautes() {
           </div>
 
           <div className="aside">
-            <div className="line-card" data-a="up">
+            <div className="line-card navy" data-a="up">
               <div className="meta"><Phone size={18} /> Ligne localités, appel gratuit</div>
               <div className="phone" style={{ fontSize: 'clamp(36px, 3.6vw, 54px)' }}>07 00 00 00 00</div>
-              <p style={{ color: 'var(--ink-2)', margin: 0 }}>Du lundi au samedi, de 7 h à 18 h. En français, agni, baoulé et dioula.</p>
+              <p style={{ opacity: 0.8, margin: 0 }}>Du lundi au samedi, de 7 h à 18 h. En français, agni, baoulé et dioula.</p>
             </div>
             <div className="line-card" data-a="up">
               <h2 className="h-sec" style={{ fontSize: 26, marginBottom: 22 }}>Signaler un problème</h2>
