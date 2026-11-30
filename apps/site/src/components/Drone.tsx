@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 
 /** Les plans de drone du reportage « Au cœur de LEA », joués à la suite en boucle, sans le son. */
 const VIDEO = 'EszxsskG1K4';
-const SEGMENTS: [number, number][] = [[491.2, 495.6], [335.3, 339.6], [111.3, 118.6]];
+// fins raccourcies : on quitte chaque plan avant la coupe, jamais sur l'interview qui suit
+const SEGMENTS: [number, number][] = [[491.6, 494.8], [335.7, 338.9], [111.8, 117.8]];
 
 declare global { interface Window { YT?: any; onYouTubeIframeAPIReady?: () => void } }
 
@@ -41,8 +42,13 @@ export function Drone({ poster }: { poster: string }) {
         const t = player?.getCurrentTime?.();
         if (typeof t !== 'number') return;
         player.getIframe?.()?.classList.add('yt');
-        if (t >= SEGMENTS[seg][1] || t < SEGMENTS[seg][0] - 2) { seg = (seg + 1) % SEGMENTS.length; player.seekTo(SEGMENTS[seg][0], true); }
-      }, 150);
+        if (t >= SEGMENTS[seg][1] || t < SEGMENTS[seg][0] - 1) {
+          // on masque le lecteur pendant le saut : l'image de fond prend le relais
+          const f = player.getIframe?.(); f?.classList.add('cut');
+          seg = (seg + 1) % SEGMENTS.length; player.seekTo(SEGMENTS[seg][0], true);
+          setTimeout(() => f?.classList.remove('cut'), 700);
+        }
+      }, 50);
     });
     return () => { dead = true; clearInterval(timer); try { player?.destroy(); } catch { /* lecteur déjà retiré */ } };
   }, []);
