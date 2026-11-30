@@ -96,7 +96,7 @@ export default function Missions() {
         {!online && !missionReady ? <Notice tone="warn" text="Pas de réseau. Téléchargez la mission au camp avant de partir." /> : null}
       </Section>
 
-      <Button kind="secondary" label="Retour à la carte" onPress={() => router.navigate('/carte')} />
+      <Button kind="secondary" label="Retour à l’accueil" onPress={() => router.navigate('/accueil')} />
     </Page>
   );
 }

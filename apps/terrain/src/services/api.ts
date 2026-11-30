@@ -4,7 +4,8 @@
  */
 import { loadKey, saveKey } from '@/data/persist';
 
-export const DEFAULT_API_URL = (process.env.EXPO_PUBLIC_API_URL as string | undefined) ?? 'http://localhost:4000/api/v1';
+/** Serveur du siège en ligne (Render), relié à la base Supabase. Une variable d'environnement peut le remplacer. */
+export const DEFAULT_API_URL = (process.env.EXPO_PUBLIC_API_URL as string | undefined) ?? 'https://heritech-ew5f.onrender.com/api/v1';
 
 export interface ApiUser {
   id: number;
@@ -52,7 +53,8 @@ async function request<T>(method: 'GET' | 'POST', path: string, body?: unknown, 
 }
 
 export async function apiLogin(username: string, password: string): Promise<Session> {
-  const s = await request<Session>('POST', '/auth/login', { username, password }, 10000);
+  // le serveur gratuit s'endort : le premier appel peut prendre jusqu'à une minute
+  const s = await request<Session>('POST', '/auth/login', { username, password }, 70000);
   setSession(s);
   return s;
 }
@@ -71,4 +73,4 @@ export interface Decision {
 }
 
 export const apiPush = (payload: unknown) => request<PushResult>('POST', '/sync/push', payload, 60000);
-export const apiPull = (since: number) => request<{ decisions: Decision[]; serverSeq: number; epoch: string }>('GET', `/sync/pull?since=${since}`);
+export const apiPull = (since: number) => request<{ decisions: Decision[]; serverSeq: number; epoch: string }>('GET', `/sync/pull?since=${since}`, undefined, 60000);

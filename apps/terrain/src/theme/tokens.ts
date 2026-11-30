@@ -25,8 +25,8 @@ export const color = {
   inkSoft: '#44505C',
   inkMute: '#6B7682',
   paper: '#FFFFFF',
-  ground: '#F2F4F7',
-  rule: '#D8DEE5',
+  ground: '#F4F6F9',
+  rule: '#E3E8EE',
   ruleStrong: '#9BA6B2',
 
   // Field states (always paired with an icon and words)
@@ -46,34 +46,35 @@ export const color = {
 } as const;
 
 export const font = {
-  display: 'KronaOne_400Regular',
+  // Titres en Kumbh Sans gras : lisible, compact, sans la largeur de Krona One qui alourdissait l'écran
+  display: 'KumbhSans_700Bold',
   body: 'KumbhSans_400Regular',
   medium: 'KumbhSans_500Medium',
   semibold: 'KumbhSans_600SemiBold',
   bold: 'KumbhSans_700Bold',
 } as const;
 
-/** Type scale (dp). Body never below 17 on the tablet; field labels 15 minimum. */
+/** Échelle typographique (dp) : plus sobre, le corps reste lisible en plein soleil. */
 export const type = {
-  hero: 34,
-  title: 24,
-  heading: 20,
-  body: 18,
-  small: 16,
-  label: 15,
-  numeral: 30,
+  hero: 28,
+  title: 22,
+  heading: 17,
+  body: 16,
+  small: 14,
+  label: 14,
+  numeral: 26,
 } as const;
 
 export const space = { xs: 4, s: 8, m: 12, l: 16, xl: 24, xxl: 32, huge: 48 } as const;
 
 /** Moderate radii so that cards and buttons read as things you can press. */
-export const radius = { input: 6, block: 8, sheet: 12, round: 999 } as const;
+export const radius = { input: 12, block: 14, sheet: 18, round: 999 } as const;
 
 /** Raised surfaces: what floats above the map or can be pressed. */
 export const shadow = {
-  card: { shadowColor: '#0D1B2A', shadowOpacity: 0.12, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 3 },
-  float: { shadowColor: '#0D1B2A', shadowOpacity: 0.22, shadowRadius: 14, shadowOffset: { width: 0, height: 5 }, elevation: 8 },
+  card: { shadowColor: '#0D1B2A', shadowOpacity: 0.05, shadowRadius: 8, shadowOffset: { width: 0, height: 2 }, elevation: 1 },
+  float: { shadowColor: '#0D1B2A', shadowOpacity: 0.16, shadowRadius: 16, shadowOffset: { width: 0, height: 6 }, elevation: 6 },
 } as const;
 
-/** Touch targets sized for gloves and sweaty fingers. */
-export const touch = { min: 52, large: 58 } as const;
+/** Cibles tactiles : 48 dp suffisent avec des gants, sans boutons démesurés. */
+export const touch = { min: 48, large: 52 } as const;
