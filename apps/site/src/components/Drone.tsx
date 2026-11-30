@@ -34,7 +34,8 @@ export function Drone({ poster }: { poster: string }) {
         playerVars: { autoplay: 1, mute: 1, controls: 0, disablekb: 1, fs: 0, modestbranding: 1, rel: 0, playsinline: 1, iv_load_policy: 3, start: Math.floor(SEGMENTS[0][0]) },
         events: {
           onReady: (e: any) => { e.target.mute(); e.target.setPlaybackQuality?.('hd1080'); e.target.seekTo(SEGMENTS[0][0], true); e.target.playVideo(); },
-          onStateChange: (e: any) => { if (e.data === YT.PlayerState.PLAYING) setTimeout(() => !dead && setPlaying(true), 400); },
+          // on n'affiche le lecteur que quand l'image défile vraiment : pendant un chargement, l'image fixe du drone reprend la main
+          onStateChange: (e: any) => { if (e.data === YT.PlayerState.PLAYING) setTimeout(() => !dead && setPlaying(true), 600); else setPlaying(false); },
         },
       });
       player.getIframe?.()?.classList.add('yt');

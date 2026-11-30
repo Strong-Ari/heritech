@@ -13,6 +13,7 @@ import { makeWaters } from './eau.js';
 import { makeTree, makePalm, makeBanana, treeMaterials, bakeImpostors, Forest } from './arbres.js';
 import { makeGrass, scatterModels, plantPlaces } from './vegetation.js';
 import { buildDecor, placeModel, buildWorksite } from './decor.js';
+import { Guide, STEPS } from './guide.js';
 
 /* ═════════ qualité ═════════ */
 const QUAL = {
@@ -270,7 +271,7 @@ const player = { x: 1, z: 116, y: 0, yaw: 0, pitch: -0.04 };
 { const l = LIEUX[params.get('lieu')]; if (l) { player.x = l[0]; player.z = l[1]; player.yaw = l[2]; player.pitch = -0.08; } }
 player.y = groundY(player.x, player.z) + 1.7;
 const keys = {}; let tween = null, vx = 0, vz = 0, bob = 0;
-addEventListener('keydown', (e) => { keys[e.code] = true; if (e.code === 'KeyE' && nearSpot) openSpot(nearSpot); if (e.code === 'Escape') closeVideo(); });
+addEventListener('keydown', (e) => { keys[e.code] = true; if (e.code === 'KeyE' && nearSpot) openSpot(nearSpot); if (e.code === 'Escape') { if (modal.classList.contains('show')) closeVideo(); else if (guide.active) guide.stop(); } if (guide.active && e.code === 'Space') { e.preventDefault(); guide.togglePause(); } if (guide.active && e.code === 'KeyN') guide.skip(); });
 addEventListener('keyup', (e) => { keys[e.code] = false; });
 const look = (dx, dy) => { player.yaw -= dx * 0.0027; player.pitch = Math.max(-1.35, Math.min(1.35, player.pitch - dy * 0.0027)); };
 canvas.addEventListener('pointermove', (e) => { if (e.pointerType === 'touch') return; if (e.buttons) look(-e.movementX, -e.movementY); });
@@ -346,7 +347,9 @@ const shadowSnap = new THREE.Vector3();
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
   U.time.value = t; U.wind.value = 0.75 + 0.35 * Math.sin(t * 0.21) + 0.15 * Math.sin(t * 0.67);
-  if (tween) {
+  const guided = guide.update(dt);
+  if (guided) { bob += dt * (guide.move ? 7 : 0); vx = vz = 0; tween = null; }
+  else if (tween) {
     tween.t = Math.min(1, tween.t + dt / (tween.dur ?? 1.6)); const e = tween.t * tween.t * (3 - 2 * tween.t), f = tween.from, o = tween.to;
     player.x = f.x + (o.x - f.x) * e; player.z = f.z + (o.z - f.z) * e; player.yaw = f.yaw + (o.yaw - f.yaw) * e; player.pitch = f.pitch + (o.pitch - f.pitch) * e;
     if (tween.t >= 1) tween = null;
@@ -363,7 +366,7 @@ function frame() {
     bob += Math.hypot(vx, vz) * dt * 2.1;
   }
   const gy = groundY(player.x, player.z) + 1.7; player.y += (gy - player.y) * Math.min(1, dt * 12);
-  const moving = tween || Math.hypot(vx, vz) > 0.3;
+  const moving = (guided && guide.move) || tween || Math.hypot(vx, vz) > 0.3;
   camera.position.set(player.x, player.y + (moving ? Math.sin(bob * 2) * 0.035 : 0), player.z);
   camera.rotation.set(player.pitch, player.yaw, moving ? Math.sin(bob) * 0.004 : 0, 'YXZ');
   U.player.value.set(player.x, player.y - 1.7, player.z);
@@ -385,6 +388,7 @@ function frame() {
   // point vidéo le plus proche
   let best = null, bd = 1e9;
   for (const s of SPOTS) { const d = Math.hypot(s.x - player.x, s.z - player.z); if (d < 10 && d < bd) { bd = d; best = s; } if (s.sprite) { s.sprite.visible = s.ring.visible = Math.hypot(s.x - player.x, s.z - player.z) < 75; const k = 1 + Math.sin(t * 3 + s.x) * 0.05; s.ring.scale.setScalar(k); s.sprite.position.y = 2.3 + Math.sin(t * 1.5 + s.z) * 0.08; } }
+  if (guide.active) best = null;
   if (best !== nearSpot) { nearSpot = best; const p = $('prompt'); if (best) { p.querySelector('span').textContent = (best.video ? 'Voir la vidéo filmée ici : ' : 'Voir la séquence du reportage : ') + best.t; p.classList.add('show'); } else p.classList.remove('show'); SPOTS.forEach((s) => s.btn.classList.toggle('on', s === best)); }
 
   composer.render(dt);
@@ -394,10 +398,57 @@ function frame() {
   requestAnimationFrame(frame);
 }
 
+/* ═════════ visite guidée : interface ═════════ */
+const G = { panel: $('gpanel'), facts: $('gfacts'), start: $('gstart') };
+const esc = (t) => t.replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]);
+const LAYERS_HTML = '<div class="glayers"><div><i style="background:#a5432a"></i><span><b>Latérite</b>terre rouge de surface</span></div><div><i style="background:#c9853f"></i><span><b>Graviers</b>brun-orangé, souvent riches</span></div><div><i style="background:#e4d3ae"></i><span><b>Roche altérée</b>la saprolite, plus claire</span></div><div><i style="background:#7b6a58"></i><span><b>Fond boueux</b>là où l’eau s’accumule</span></div></div>';
+let nSample = 0;
+const guide = new Guide({
+  player, groundY,
+  ui: {
+    open() { document.body.classList.add('guided'); G.start.classList.remove('show'); G.panel.classList.add('show'); closeVideo(); },
+    close() { document.body.classList.remove('guided'); G.panel.classList.remove('show'); G.facts.classList.remove('show'); },
+    step(i, n, s) {
+      $('gcount').textContent = `Étape ${i + 1} sur ${n}`; $('gtitle').textContent = s.title; $('gsub').textContent = '';
+      $('gbar').style.width = `${(i / (n - 1)) * 100}%`;
+      G.facts.classList.remove('show');
+      setTimeout(() => {
+        let html = `<div class="gk">${esc(s.title)}</div>`;
+        if (s.layers) html += LAYERS_HTML;
+        else if (s.fiche) { nSample++; html += `<div class="gfiche"><div class="gf-h"><span>Fiche de prélèvement</span><em>hors ligne</em></div><dl><dt>Référence</dt><dd>ANT-E2-${String(140 + nSample).padStart(3, '0')}</dd><dt>Couche</dt><dd>Graviers brun-orangé</dd><dt>Profondeur</dt><dd>1,2 m</dd><dt>Poids</dt><dd>2,1 kg</dd><dt>Position</dt><dd>GPS, précision 3 m</dd><dt>État</dt><dd class="ok">Enregistrée sur la tablette</dd></dl></div>`; }
+        else html += `<dl class="gfl">${s.facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>`;
+        if (s.spot != null && SPOTS[s.spot]) html += `<button class="gvid" data-spot="${s.spot}"><i></i>Voir ce qui a été filmé ici</button>`;
+        G.facts.innerHTML = html;
+        const b = G.facts.querySelector('.gvid'); if (b) b.onclick = () => { if (!guide.paused) guide.togglePause(); openSpot(SPOTS[+b.dataset.spot]); };
+      }, 300);
+    },
+    say(text, k, s) {
+      $('gsub').textContent = text;
+      if (k === 0) G.facts.classList.add('show');
+      // on révèle les informations au fil des phrases
+      const items = G.facts.querySelectorAll('.gfl > div, .glayers > div, .gfiche dl > *');
+      const per = Math.ceil(items.length / s.lines.length);
+      items.forEach((el, j) => { if (j < (k + 1) * per) el.classList.add('on'); });
+    },
+    paused(p) { $('gpause').textContent = p ? 'Reprendre' : 'Pause'; G.panel.classList.toggle('is-paused', p); },
+    voice(on) { $('gvoice').textContent = on ? 'Voix : oui' : 'Voix : non'; },
+    done() { G.start.classList.add('show'); $('gstart-title').textContent = 'Visite terminée'; $('gstart-go').textContent = 'Recommencer la visite guidée'; },
+  },
+});
+$('gpause').onclick = () => guide.togglePause();
+$('gnext').onclick = () => guide.skip();
+$('gquit').onclick = () => guide.stop();
+$('gvoice').onclick = () => guide.toggleVoice();
+$('gstart-go').onclick = () => { if ('speechSynthesis' in window) speechSynthesis.speak(new SpeechSynthesisUtterance('')); guide.start(0); };
+$('gstart-free').onclick = () => G.start.classList.remove('show');
+$('guideBtn').onclick = () => (guide.active ? guide.stop() : guide.start(0));
+const _close = closeVideo;
+
 build().then(() => {
   $('load').classList.add('hide');
+  G.start.classList.add('show');
   frame();
   setTimeout(() => { const h = document.querySelector('.help'); if (h) { h.style.transition = 'opacity 1s'; h.style.opacity = 0; } }, 14000);
 }).catch((e) => { console.error(e); msg('Erreur de chargement : ' + e.message); });
 
-window.__visite = { player, goTo, SPOTS, groundY, renderer, scene, camera, Q, get forest() { return forest; } };
+window.__visite = { player, goTo, SPOTS, groundY, renderer, scene, camera, Q, guide, get forest() { return forest; } };

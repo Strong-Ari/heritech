@@ -52,6 +52,54 @@
   .stick { position:fixed; left:26px; bottom:26px; width:120px; height:120px; border-radius:50%; background:rgba(255,255,255,.08); border:2px solid rgba(255,255,255,.25); z-index:7; display:none; touch-action:none; }
   .stick i { position:absolute; left:40px; top:40px; width:40px; height:40px; border-radius:50%; background:rgba(255,255,255,.45); }
   .credit { position:fixed; right:12px; bottom:8px; z-index:4; font-size:10.5px; color:rgba(255,255,255,.55); text-shadow:0 1px 2px rgba(0,0,0,.6); }
+
+  /* visite guidée */
+  .gbtn { border:0; border-radius:999px; padding:8px 16px; font:inherit; font-size:13.5px; font-weight:700; background:var(--yellow); color:#0b0d10; cursor:pointer; }
+  body.guided .spots, body.guided .help, body.guided .prompt { display:none !important; }
+  body.guided .gbtn { background:rgba(11,13,16,.78); color:#fff; border:1px solid rgba(255,255,255,.14); }
+  .gstart { position:fixed; inset:0; z-index:25; display:none; place-items:center; background:radial-gradient(ellipse at center, rgba(6,38,67,.35), rgba(6,38,67,.7)); padding:16px; }
+  .gstart.show { display:grid; animation:gin .6s ease both; }
+  @keyframes gin { from { opacity:0; } to { opacity:1; } }
+  .gstart .box { width:min(520px,100%); border-radius:26px; padding:30px; text-align:left; }
+  .gstart h2 { margin:0 0 10px; font-size:28px; line-height:1.15; }
+  .gstart p { margin:0 0 22px; color:rgba(255,255,255,.85); font-size:16px; line-height:1.55; }
+  .gstart .row { display:flex; gap:10px; flex-wrap:wrap; }
+  .gstart button { border:0; border-radius:999px; padding:14px 22px; font:inherit; font-weight:800; font-size:15.5px; cursor:pointer; }
+  .gstart .go { background:var(--yellow); color:#0b0d10; display:flex; gap:10px; align-items:center; }
+  .gstart .go::before { content:''; border-left:11px solid #0b0d10; border-top:7px solid transparent; border-bottom:7px solid transparent; }
+  .gstart .free { background:rgba(255,255,255,.12); color:#fff; }
+  .gpanel { position:fixed; left:50%; bottom:22px; transform:translate(-50%,30px); width:min(860px,calc(100vw - 28px)); z-index:8; border-radius:22px; padding:16px 20px 16px; opacity:0; pointer-events:none; transition:opacity .4s, transform .5s cubic-bezier(.22,.8,.2,1); overflow:hidden; }
+  .gpanel.show { opacity:1; transform:translate(-50%,0); pointer-events:auto; }
+  .gprog { position:absolute; left:0; top:0; right:0; height:3px; background:rgba(255,255,255,.1); }
+  .gprog i { display:block; height:100%; width:0; background:var(--yellow); transition:width .8s; }
+  .ghead { display:flex; align-items:center; gap:12px; flex-wrap:wrap; }
+  .ghead .gc { color:var(--yellow); font-weight:800; font-size:13px; }
+  .ghead b { font-size:16px; }
+  .ghead .ctl { margin-left:auto; display:flex; gap:6px; }
+  .ghead .ctl button { border:1px solid rgba(255,255,255,.18); background:rgba(255,255,255,.06); color:#fff; border-radius:999px; padding:6px 13px; font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
+  .ghead .ctl button:hover { background:rgba(255,255,255,.16); }
+  .gsub { margin:10px 0 0; font-size:clamp(16px,1.6vw,19px); line-height:1.5; min-height:3em; animation:gin .4s ease; }
+  .gpanel.is-paused .gsub { opacity:.55; }
+  .gfacts { position:fixed; right:18px; top:70px; width:300px; z-index:7; border-radius:22px; padding:18px; opacity:0; transform:translateX(30px); transition:opacity .5s, transform .6s cubic-bezier(.22,.8,.2,1); pointer-events:none; }
+  .gfacts.show { opacity:1; transform:none; pointer-events:auto; }
+  .gfacts .gk { font-weight:800; font-size:17px; margin-bottom:12px; }
+  .gfl { margin:0; display:grid; gap:10px; }
+  .gfl > div, .glayers > div, .gfiche dl > * { opacity:0; transform:translateY(10px); transition:opacity .6s, transform .6s cubic-bezier(.22,.8,.2,1); }
+  .gfl > div.on, .glayers > div.on, .gfiche dl > *.on { opacity:1; transform:none; }
+  .gfl dt { font-size:12.5px; color:rgba(255,255,255,.6); } .gfl dd { margin:2px 0 0; font-weight:700; font-size:15px; }
+  .glayers { display:grid; gap:10px; }
+  .glayers > div { display:flex; gap:12px; align-items:center; }
+  .glayers i { flex:none; width:34px; height:34px; border-radius:10px; border:1px solid rgba(255,255,255,.3); }
+  .glayers b { display:block; font-size:15px; } .glayers span { font-size:13px; color:rgba(255,255,255,.75); }
+  .gfiche { background:#f4f6f8; color:#14202b; border-radius:16px; padding:14px; }
+  .gf-h { display:flex; justify-content:space-between; align-items:center; font-weight:800; font-size:14px; margin-bottom:10px; }
+  .gf-h em { font-style:normal; font-size:11.5px; background:#ffc800; border-radius:999px; padding:2px 9px; }
+  .gfiche dl { margin:0; display:grid; grid-template-columns:auto 1fr; gap:6px 12px; font-size:13.5px; }
+  .gfiche dt { color:#5b6670; } .gfiche dd { margin:0; font-weight:700; } .gfiche dd.ok { color:#1f8a55; }
+  .gvid { margin-top:14px; width:100%; display:flex; gap:10px; align-items:center; border:0; border-radius:14px; background:rgba(255,255,255,.1); color:#fff; padding:10px 12px; font:inherit; font-weight:700; font-size:14px; cursor:pointer; }
+  .gvid i { width:26px; height:26px; border-radius:50%; background:var(--yellow); display:grid; place-items:center; flex:none; }
+  .gvid i::after { content:''; border-left:8px solid #0b0d10; border-top:5px solid transparent; border-bottom:5px solid transparent; margin-left:2px; }
+  @media (max-width:820px) { .gfacts { top:auto; bottom:190px; right:10px; left:10px; width:auto; max-height:34vh; overflow:auto; } .gpanel { bottom:10px; } }
   @media (pointer:coarse) { .stick { display:block; } .help { display:none; } }
   @media (max-width:820px) {
     .spots { width:auto; padding:6px; } .spots #spots { display:none; } .spots h3 { margin:2px 4px; } .spots h3 button { display:block; }
@@ -64,12 +112,16 @@
 <canvas id="c"></canvas>
 <div class="top">
   <span class="badge glass">HeriTech · Visite du site</span>
+  <button class="gbtn" id="guideBtn">Visite guidée</button>
   <select id="quality" aria-label="Qualité de l'image"><option value="haute">Qualité haute</option><option value="moyenne">Qualité moyenne</option><option value="basse">Qualité basse</option></select>
 </div>
 <div class="spots glass"><h3><span>Vidéos du terrain</span><button id="spotsToggle" aria-label="Afficher la liste">☰</button></h3><div id="spots"></div></div>
-<div class="help glass"><b>Glissez</b> pour regarder autour · <b>cliquez sur le sol</b> pour y aller<br>ou marchez avec <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> / les flèches · <kbd>Maj</kbd> : courir · <kbd>E</kbd> : vidéo</div>
+<div class="help glass"><b>Glissez</b> pour regarder autour · <b>cliquez sur le sol</b> pour y aller<br>ou marchez avec <kbd>Z</kbd><kbd>Q</kbd><kbd>S</kbd><kbd>D</kbd> / les flèches · <kbd>Maj</kbd> : courir · <kbd>E</kbd> : vidéo · <kbd>Espace</kbd> : pause de la visite guidée</div>
 <button class="prompt" id="prompt"><i></i><span></span><kbd>E</kbd></button>
 <div class="lowfps glass" id="lowfps">L’image semble lente sur cet appareil. <a onclick="document.getElementById('quality').value='basse';document.getElementById('quality').onchange()">Passer en qualité basse</a></div>
+<div class="gstart" id="gstart"><div class="box glass"><h2 id="gstart-title">Visite guidée du site</h2><p>Une voix vous conduit dans le camp, au bord de la fosse, jusqu’au point de prélèvement, et vous montre ce qu’il faut savoir à chaque endroit. Environ 6 minutes. Pensez à activer le son.</p><div class="row"><button class="go" id="gstart-go">Commencer la visite guidée</button><button class="free" id="gstart-free">Explorer librement</button></div></div></div>
+<div class="gpanel glass" id="gpanel"><div class="gprog"><i id="gbar"></i></div><div class="ghead"><span class="gc" id="gcount"></span><b id="gtitle"></b><div class="ctl"><button id="gvoice">Voix : oui</button><button id="gpause">Pause</button><button id="gnext">Étape suivante</button><button id="gquit">Quitter</button></div></div><p class="gsub" id="gsub"></p></div>
+<div class="gfacts glass" id="gfacts"></div>
 <div class="vmodal" id="vmodal"><div class="vbox glass" id="vbox"></div></div>
 <div class="stick" id="stick"><i></i></div>
 <div class="credit">Textures et ciel : Poly Haven (CC0) · Vidéos : équipe ESATIC, immersion LEA</div>
